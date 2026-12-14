@@ -1,6 +1,3 @@
 node_modules
 .env
 data
-public/w/
-public/sprites/
-public/data.json

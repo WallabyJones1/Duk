@@ -29,13 +29,13 @@ const count = Math.min(Number(countArg || 10), 10);
     catch { console.log("Airdrop failed. Send ~1 devnet SOL to", kp.publicKey.toString(), "from https://faucet.solana.com and run again."); process.exit(1); }
   }
   const collection = U.generateSigner(umi);
-  await mpl.createCollection(umi, { collection, name: "Dial-Up Kids (devnet)", uri: `${base}/c/collection.json`,
+  await mpl.createCollection(umi, { collection, name: "GACHI (devnet)", uri: `${base}/c/collection.json`,
     plugins: [{ type: "Royalties", basisPoints: 500, creators: [{ address: kp.publicKey, percentage: 100 }], ruleSet: mpl.ruleSet("None") }] }).sendAndConfirm(umi);
   console.log("collection:", collection.publicKey.toString());
   const coll = await mpl.fetchCollection(umi, collection.publicKey);
   for (let i = 0; i < count; i++) {
     const asset = U.generateSigner(umi);
-    await mpl.create(umi, { asset, collection: coll, name: `Dial-Up Kids #${i + 1}`, uri: `${base}/c/${i}.json`, owner: U.publicKey(owner) }).sendAndConfirm(umi);
+    await mpl.create(umi, { asset, collection: coll, name: `Gachi #${i + 1}`, uri: `${base}/c/${i}.json`, owner: U.publicKey(owner) }).sendAndConfirm(umi);
     console.log("minted", i + 1, asset.publicKey.toString());
   }
   console.log("\nSet these on the server (Railway variables):");

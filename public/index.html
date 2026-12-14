@@ -2,113 +2,207 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Dial-Up Kids</title>
-<meta name="claude:search" content="Dial-Up Kids website with the DUK Studio, a live customiser for a 500-piece Solana PFP collection of 3D anime characters. Holders swap outfits, eyes, hair, headgear, masks, faces, animations, backgrounds and FX on an animated preview, then pay a small fee to save the look to their NFT. Styled like a Y2K desktop with chrome windows; also has a gallery, traits and FAQ.">
+<title>GACHI</title>
+<meta name="claude:search" content="GACHI is a gacha-powered 3D anime PFP collection on Solana. The site opens on a bright orange capsule machine: pick a pack tier, pull, and watch a capsule crack open to reveal outfits, eyes, hair, headgear, faces, animations, backgrounds and effects with rarity glows. Pulled items fill a wallet-bound closet used to restyle your Gachi for free, with published odds, a collection gallery and FAQ.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Rubik+Mono+One&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="preload" href="fonts/titan-one-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="img/machine.webp" as="image">
 <style>
-:root{color-scheme:light dark;--desk:light-dark(#2fa4a8,#0d3436);--win:light-dark(#d4d4d4,#262a33);--face:light-dark(#ffffff,#14171e);--ink:light-dark(#121218,#eef0f6);--soft:light-dark(#4b4f5c,#a9afbf);--hi:light-dark(#ffffff,#4a5061);--lo:light-dark(#6b6b6b,#05060a);--pink:#ff2f92;--lime:#c6ff3d;--title:linear-gradient(90deg,#0a1a8a,#a9d8ff)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+@font-face{font-family:"Titan One";src:url(fonts/titan-one-latin-400-normal.woff2) format("woff2");font-display:swap}
+@font-face{font-family:"M PLUS Rounded 1c";src:url(fonts/m-plus-rounded-1c-latin-400-normal.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:"M PLUS Rounded 1c";src:url(fonts/m-plus-rounded-1c-latin-700-normal.woff2) format("woff2");font-weight:700;font-display:swap}
+@font-face{font-family:"M PLUS Rounded 1c";src:url(fonts/m-plus-rounded-1c-latin-800-normal.woff2) format("woff2");font-weight:800;font-display:swap}
+:root{color-scheme:light;--tang:#ff7a00;--sky:#29b6ff;--candy:#ff4fb8;--ink:#1a0b2e;--white:#ffffff;--soft:#5d4a73;
+--r0:#9aa3b8;--r1:#2ee59d;--r2:#29b6ff;--r3:#9b5cff;--r4:#ffc400}
+:root[data-theme=dark]{color-scheme:light}
 *{box-sizing:border-box;min-width:0}
-html{scroll-padding-top:72px}
-body{margin:0;background:var(--desk);color:var(--ink);font:16px/1.55 "Space Grotesk",system-ui,sans-serif;overflow-x:clip}
-h1,h2,h3{font-family:"Rubik Mono One","Arial Black",sans-serif;font-weight:400;line-height:1.05;margin:0}
-a{color:inherit}img{max-width:100%;display:block}
-.band{padding-block:clamp(24px,3.5vw,48px);padding-inline:max(3vw,16px)}
-.wrap{max-width:1280px;margin:0 auto}
-.win{background:var(--win);border:2px solid;border-color:var(--hi) var(--lo) var(--lo) var(--hi);box-shadow:6px 8px 0 rgba(0,0,0,.28)}
-.bar{background:var(--title);color:#fff;display:flex;align-items:center;gap:8px;padding:6px 8px;font-weight:700;font-size:14px}
-.bar span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.bar i{width:18px;height:16px;background:var(--win);border:2px solid;border-color:var(--hi) var(--lo) var(--lo) var(--hi);display:inline-block}
-.body{padding:clamp(12px,2vw,24px)}
-.btn{font:700 16px "Space Grotesk",sans-serif;min-height:44px;padding:10px 18px;background:var(--win);color:var(--ink);border:2px solid;border-color:var(--hi) var(--lo) var(--lo) var(--hi);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:8px}
-.btn:active{border-color:var(--lo) var(--hi) var(--hi) var(--lo)}
-.btn.go{background:var(--pink);color:#fff}.btn[disabled]{opacity:.55;cursor:not-allowed}
-.inset{background:var(--face);border:2px solid;border-color:var(--lo) var(--hi) var(--hi) var(--lo)}
-:focus-visible{outline:3px solid var(--lime);outline-offset:2px}
+html{scroll-padding-top:76px}
+body{margin:0;background:var(--white);color:var(--ink);font:16px/1.6 "M PLUS Rounded 1c","Hiragino Maru Gothic ProN",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Titan One","Arial Rounded MT Bold",sans-serif;font-weight:400;line-height:1.02;margin:0}
+a{color:inherit}button{font-family:inherit}
+:focus-visible{outline:4px solid var(--ink);outline-offset:3px}
+.btn{font:800 16px "M PLUS Rounded 1c",sans-serif;min-height:48px;padding:10px 22px;border-radius:999px;border:3px solid var(--ink);background:var(--white);color:var(--ink);cursor:pointer;
+display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;box-shadow:0 5px 0 var(--ink);transition:transform .08s,box-shadow .08s}
+.btn:active{transform:translateY(4px);box-shadow:0 1px 0 var(--ink)}
+.btn.hot{background:var(--candy);color:var(--white)}
+.btn.ink{background:var(--ink);color:var(--white);box-shadow:0 5px 0 var(--candy)}
+.btn[disabled]{opacity:.5;cursor:not-allowed;transform:none}
+.band{padding:clamp(36px,5vw,80px) max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.big{font-size:clamp(38px,5.4vw,76px);letter-spacing:.01em}
+.lede{font-size:18px;max-width:56ch;margin:12px 0 0}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
 
 <style>
-.task{position:sticky;top:0;z-index:20;background:var(--win);border-bottom:2px solid var(--lo);border-top:2px solid var(--hi);display:flex;gap:6px;align-items:center;padding:6px max(2vw,10px);overflow-x:auto}
-.task .start{font-family:"Rubik Mono One",sans-serif;font-size:14px;padding:8px 12px;border:2px solid;border-color:var(--hi) var(--lo) var(--lo) var(--hi);text-decoration:none;flex:none;display:flex;gap:8px;align-items:center}
-.task .start b{width:14px;height:14px;background:conic-gradient(var(--pink) 0 25%,var(--lime) 0 50%,#41e8ff 0 75%,#ffd34d 0)}
-.task nav{display:flex;gap:4px;flex:1}
-.task nav a{flex:none;text-decoration:none;padding:10px 12px;font-weight:500;font-size:15px}
-.task nav a:hover{background:var(--face)}
-.task .wallet{flex:none}
+.nav{position:sticky;top:0;z-index:40;background:var(--white);border-bottom:3px solid var(--ink);display:flex;align-items:center;gap:14px;padding:8px max(3vw,14px)}
+.logo{font-family:"Titan One",sans-serif;font-size:30px;color:var(--tang);text-decoration:none;-webkit-text-stroke:2px var(--ink);paint-order:stroke fill;flex:none;line-height:1}
+.nav nav{display:flex;gap:2px;flex:1;overflow-x:auto}
+.nav nav a{flex:none;text-decoration:none;font-weight:800;padding:10px 12px;border-radius:999px}
+.nav nav a:hover{background:#ffe9d6}
+.nav .btn{min-height:42px;padding:6px 16px;font-size:14.5px;box-shadow:0 4px 0 var(--ink)}
 </style>
-<header class="task">
-  <a class="start" href="#top"><b></b>DUK</a>
-  <nav><a href="#studio">Studio</a><a href="#gallery">Gallery</a><a href="#traits">Traits</a><a href="#faq">FAQ</a><a href="#mint">Mint</a></nav>
-  <button class="btn wallet" id="connect" type="button">Connect wallet</button>
+<header class="nav">
+  <a class="logo" href="#packs">GACHI</a>
+  <nav><a href="#packs">Packs</a><a href="#closet">Closet</a><a href="#odds">Odds</a><a href="#collection">Collection</a><a href="#faq">FAQ</a></nav>
+  <button class="btn ink" id="connect" type="button">Connect wallet</button>
 </header>
 
 <style>
-.intro{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:12px 24px;margin-bottom:18px}
-.intro h1{font-size:clamp(34px,5.4vw,68px);color:#fff;text-shadow:3px 3px 0 var(--pink),6px 6px 0 rgba(0,0,0,.35)}
-.intro p{color:#fff;font-size:clamp(16px,1.5vw,19px);max-width:46ch;margin:10px 0 0}
-.studio{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:clamp(12px,2vw,22px)}
-.stagewrap{position:relative}
-#stage{width:100%;max-width:min(100%,calc(100vh - 200px));min-width:280px;height:auto;aspect-ratio:1;display:block;margin-inline:auto;background:#000}
-.tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
-#changes{font-size:14px;color:var(--soft);margin:10px 0 0}
-#note{font-size:14px;color:var(--soft);min-height:1.5em;margin:6px 0 0}
-#tabs{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:10px}
-#tabs button{font:700 15px "Space Grotesk",sans-serif;min-height:40px;padding:6px 12px;background:var(--win);color:var(--ink);border:2px solid;border-color:var(--hi) var(--lo) var(--lo) var(--hi);cursor:pointer}
-#tabs button[aria-selected=true]{background:var(--face);border-color:var(--lo) var(--hi) var(--hi) var(--lo);color:var(--pink)}
-#opts{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:6px;padding:8px;max-height:min(560px,62vh);overflow:auto;align-content:start}
-.opt{display:grid;grid-template-rows:auto auto;gap:4px;padding:4px;background:var(--win);border:2px solid;border-color:var(--hi) var(--lo) var(--lo) var(--hi);cursor:pointer;color:var(--ink);font:500 12.5px "Space Grotesk",sans-serif;text-align:center;min-height:44px}
-.opt .th{aspect-ratio:1;background:#1c1438 no-repeat center/contain}
-.opt .lb{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.opt.on{outline:3px solid var(--pink);outline-offset:-3px;background:var(--face)}
-.tints{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}
-.sw{min-height:44px;padding:6px 10px 6px 34px;position:relative;font:500 13px "Space Grotesk",sans-serif;background:var(--win);color:var(--ink);border:2px solid;border-color:var(--hi) var(--lo) var(--lo) var(--hi);cursor:pointer}
-.sw::before{content:"";position:absolute;left:8px;top:50%;width:18px;height:18px;margin-top:-9px;background:var(--c);border:1px solid rgba(0,0,0,.4)}
-.sw.on{outline:3px solid var(--pink);outline-offset:-3px}
-.save{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 16px;align-items:center;margin-top:12px;padding:12px}
-.save b{font-family:"Rubik Mono One",sans-serif;font-size:18px;color:var(--pink)}
-.save p{margin:2px 0 0;font-size:14px;color:var(--soft)}
-#mine{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
-#mine button{min-height:44px}
-#status{grid-column:1/-1;font-size:14px;margin:0;min-height:1.4em}
-@media(max-width:880px){.studio{grid-template-columns:minmax(0,1fr)}#opts{max-height:420px}}
+.hero{background:var(--tang);border-bottom:3px solid var(--ink);position:relative;overflow:hidden;padding-top:clamp(24px,3vw,44px)}
+.hero::before{content:"";position:absolute;inset:0;background:radial-gradient(circle at 20% 30%,rgba(255,255,255,.22) 0 2px,transparent 3px) 0 0/34px 34px;pointer-events:none}
+.hero .wrap{position:relative;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(20px,4vw,60px);align-items:center}
+.word{font-size:clamp(84px,15vw,230px);color:var(--white);-webkit-text-stroke:5px var(--ink);paint-order:stroke fill;text-shadow:0 10px 0 var(--ink);letter-spacing:.01em;line-height:.9}
+.hero .lede{color:var(--ink);font-size:clamp(18px,1.8vw,22px);font-weight:700;max-width:30ch}
+.hero .cta{display:flex;flex-wrap:wrap;gap:12px;margin-top:24px}
+.facts{display:flex;flex-wrap:wrap;gap:8px;margin-top:26px}
+.facts span{background:var(--white);border:3px solid var(--ink);border-radius:999px;padding:4px 14px;font-weight:800;font-size:14px}
+.machine{position:relative;width:min(70%,252px);margin:0 auto;aspect-ratio:470/973;filter:drop-shadow(0 16px 0 rgba(26,11,46,.25))}
+.machine img{position:absolute;inset:0;width:100%;height:100%;display:block;user-select:none;-webkit-user-drag:none}
+.machine.shake{animation:rock .16s ease-in-out 5}
+@keyframes rock{0%,100%{transform:rotate(0)}30%{transform:rotate(-2.2deg) translateY(-3px)}70%{transform:rotate(2deg)}}
+#crankImg{transform-origin:72.45% 69.12%;transition:transform .9s cubic-bezier(.3,1.3,.5,1)}
+.machine.spin #crankImg{transform:rotate(360deg)}
+.crank{position:absolute;left:59.4%;top:62.8%;width:26.2%;height:12.6%;z-index:2;border-radius:50%;border:0;background:transparent;cursor:pointer}
+.crank:hover~#crankImg{transform:rotate(-25deg)}
+.plate{position:absolute;left:12.5%;top:62.6%;width:48%;height:11%;display:grid;align-content:center;justify-items:center;text-align:center;line-height:1.1;overflow:hidden}
+.plate b{font-family:"Titan One",sans-serif;font-size:clamp(15px,1.5vw,21px);color:var(--ink)}
+.plate span{font-size:clamp(11px,.95vw,13.5px);font-weight:800;color:var(--candy)}
+.drop{position:absolute;left:39%;top:80%;width:17%;aspect-ratio:1;opacity:0;pointer-events:none}
+.drop img{position:absolute;left:0;width:100%;height:50%;object-fit:cover}
+.drop img:first-child{top:0;object-position:top}.drop img:last-child{bottom:0;object-position:bottom}
+.machine.drop-go .drop{animation:pop .7s cubic-bezier(.3,1.4,.5,1) forwards}
+@keyframes pop{0%{opacity:0;transform:translateY(-10px) scale(.6)}40%{opacity:1;transform:translateY(8px) scale(1)}100%{opacity:1;transform:translateY(-60px) scale(1.5)}}
+.tiers{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-top:16px;width:100%}
+.tier{all:unset;box-sizing:border-box;cursor:pointer;display:grid;justify-items:center;gap:4px;padding:8px 2px 10px;border-radius:18px;border:3px solid transparent;text-align:center;font-weight:800;font-size:13px;min-height:44px}
+.tier .cap{width:46px;height:46px;background:no-repeat center/contain;transition:transform .15s;filter:drop-shadow(0 3px 0 rgba(26,11,46,.35))}
+.tier small{font-weight:700;font-size:12px}
+.tier[aria-checked=true]{background:var(--white);border-color:var(--ink)}
+.tier[aria-checked=true] .cap{transform:translateY(-4px) rotate(-12deg)}
+.tier:focus-visible{outline:4px solid var(--ink)}
+.pullrow{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap;justify-content:center}
+.pullrow .btn{font-size:18px;min-height:54px;padding:10px 28px}
+.tiermore{margin:8px 0 0;text-align:center;font-weight:800;font-size:14.5px}
+#pullNote{margin:10px 0 0;font-weight:700;font-size:14px;text-align:center;min-height:1.4em}
+@media(max-width:900px){.hero .wrap{grid-template-columns:minmax(0,1fr)}.word{font-size:clamp(84px,30vw,160px)}}
 </style>
-<section class="band" id="top">
+<section class="band hero" id="packs">
   <div class="wrap">
-    <div class="intro">
+    <div>
+      <h1 class="word">GACHI</h1>
+      <p class="lede">Crack open capsule packs, collect outfits, eyes, hair, helmets and animations, and dress your Gachi in whatever you pull.</p>
+      <div class="cta"><a class="btn ink" href="#closet">Open the closet</a><a class="btn" href="#odds">See the odds</a></div>
+      <div class="facts"><span id="nItems">199 items to collect</span><span>500 Gachis</span><span>Equip for free</span></div>
+    </div>
+    <div>
+      <div class="machine" id="machine">
+        <img src="img/machine.webp" alt="A pink capsule machine with a glass dome full of capsules" width="900" height="1150">
+        <div class="plate"><b id="tierName">Street pack</b><span id="tierInfo">0.02 SOL</span></div>
+        <div class="drop" id="drop" aria-hidden="true"><img id="dropTop" alt=""><img id="dropBot" alt=""></div>
+        <button class="crank" id="crank" type="button" aria-label="Turn the crank to pull"></button>
+        <img id="crankImg" src="img/crank.webp" alt="" aria-hidden="true">
+      </div>
+      <div class="tiers" id="tiers" role="radiogroup" aria-label="Pack tier"></div>
+      <p id="tierMore" class="tiermore"></p>
+      <div class="pullrow"><button class="btn hot" id="pullBtn" type="button">Pull a pack</button></div>
+      <p id="pullNote" role="status"></p>
+    </div>
+  </div>
+</section>
+
+<style>
+dialog#reveal{border:0;padding:0;background:transparent;max-width:min(980px,96vw);width:100%;overflow:visible}
+dialog#reveal::backdrop{background:rgba(26,11,46,.82)}
+.rv{display:grid;justify-items:center;gap:20px;padding:10px}
+.bigcap{position:relative;width:200px;height:200px;transition:height .3s .35s}
+.bigcap img{position:absolute;left:0;width:100%;height:100%;transition:transform .5s cubic-bezier(.5,-0.4,.6,1.4),opacity .35s .15s}
+.bigcap img:first-child{top:-8%}.bigcap img:last-child{top:8%}
+.rv.shake .bigcap{animation:wob .14s linear 6}
+@keyframes wob{0%,100%{transform:rotate(0)}50%{transform:rotate(-10deg)}}
+.rv.open .bigcap img:first-child{transform:translate(-120px,-120px) rotate(-35deg);opacity:0}
+.rv.open .bigcap img:last-child{transform:translate(120px,120px) rotate(25deg);opacity:0}
+.rv.open .bigcap{height:0}
+.cards{display:flex;flex-wrap:wrap;gap:14px;justify-content:center}
+.card{width:168px;border:4px solid var(--ink);border-radius:20px;background:var(--white);padding:10px;display:grid;gap:6px;justify-items:center;text-align:center;opacity:0;transform:translateY(30px) scale(.8);
+transition:transform .35s cubic-bezier(.3,1.5,.5,1),opacity .2s}
+.rv.open .card{opacity:1;transform:none}
+.card .pic{width:100%;aspect-ratio:1;border-radius:14px;border:3px solid var(--ink);background:#f1ecff no-repeat center/contain;display:grid;place-items:center;font-family:"Titan One",sans-serif;font-size:20px;color:var(--ink);padding:6px;text-align:center}
+.card .nm{font-weight:800;font-size:14px;line-height:1.25}
+.chip{display:inline-block;border:3px solid var(--ink);border-radius:999px;padding:1px 10px;font-weight:800;font-size:12px;background:var(--g)}
+.card.r3,.card.r4{box-shadow:0 0 0 6px var(--g),0 0 40px 10px var(--g)}
+.card.r4 .pic{background-color:#fff6cc}
+.rv .btns{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+#revealTitle{color:var(--white);font-size:clamp(28px,4vw,44px);text-align:center;-webkit-text-stroke:2px var(--ink);paint-order:stroke fill}
+</style>
+<dialog id="reveal" aria-labelledby="revealTitle">
+  <div class="rv" id="rv">
+    <h2 id="revealTitle">Cracking it open</h2>
+    <div class="bigcap" id="bigcap" aria-hidden="true"><img id="capTop" alt=""><img id="capBot" alt=""></div>
+    <div class="cards" id="cards"></div>
+    <div class="btns"><button class="btn hot" id="tryOn" type="button">Try them on</button><button class="btn" id="closeReveal" type="button">Done</button></div>
+  </div>
+</dialog>
+
+<style>
+.closet{background:var(--sky);border-bottom:3px solid var(--ink)}
+.closet .head{margin-bottom:24px}
+.closet .big{color:var(--white);-webkit-text-stroke:3px var(--ink);paint-order:stroke fill;text-shadow:0 6px 0 var(--ink)}
+.closet .lede{font-weight:700}
+.room{display:grid;grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr);gap:clamp(16px,2.5vw,32px);align-items:start}
+.case{position:relative;aspect-ratio:1;border:5px solid var(--ink);border-radius:28px;overflow:hidden;background:#fff;box-shadow:0 10px 0 var(--ink)}
+.case canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.below{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px;align-items:center}
+#changes{margin:0;font-weight:700;flex:1 1 220px}
+#note{margin:10px 0 0;font-weight:700}#note:empty{display:none}
+.panel{background:var(--white);border:5px solid var(--ink);border-radius:28px;padding:16px;box-shadow:0 10px 0 var(--ink);display:grid;gap:14px}
+#tabs{display:flex;flex-wrap:wrap;gap:6px}
+#tabs button{font:800 14px "M PLUS Rounded 1c",sans-serif;min-height:42px;padding:6px 14px;border-radius:999px;border:3px solid var(--ink);background:var(--white);cursor:pointer;color:var(--ink)}
+#tabs button.open{background:var(--tang);color:var(--white)}
+#railTitle{font-size:24px}
+#opts{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px;max-height:min(460px,56vh);overflow:auto;padding:4px 4px 8px}
+.opt{all:unset;box-sizing:border-box;cursor:pointer;display:grid;gap:4px;justify-items:center;text-align:center;font-weight:700;font-size:12.5px;line-height:1.2;position:relative}
+.opt .th{width:100%;aspect-ratio:1;border-radius:16px;border:3px solid var(--ink);background:#f1ecff no-repeat center/contain;box-shadow:inset 0 -6px 0 var(--rc,transparent)}
+.opt .lb{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;width:100%}
+.opt.word{border:3px solid var(--ink);border-radius:999px;padding:10px 12px;min-height:44px;align-content:center;box-shadow:inset 0 -5px 0 var(--rc,transparent)}
+.opt.on .th,.opt.word.on{outline:4px solid var(--candy);outline-offset:2px}
+.opt.lock .th{filter:grayscale(1) brightness(.55) contrast(1.2)}
+.opt.lock::after{content:"";position:absolute;top:6px;right:6px;width:22px;height:22px;border-radius:50%;background:var(--ink) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='white' d='M7 10V7a5 5 0 0 1 10 0v3h1v11H6V10h1Zm2 0h6V7a3 3 0 0 0-6 0v3Z'/%3E%3C/svg%3E") center/14px no-repeat}
+.opt.word.lock{opacity:.55}
+.opt:focus-visible .th,.opt.word:focus-visible{outline:4px solid var(--ink)}
+#tints{display:flex;flex-wrap:wrap;gap:8px}#tints[hidden]{display:none}
+.sw{min-height:42px;padding:6px 14px 6px 36px;position:relative;border:3px solid var(--ink);border-radius:999px;background:var(--white);cursor:pointer;font:800 13px "M PLUS Rounded 1c",sans-serif}
+.sw::before{content:"";position:absolute;left:8px;top:50%;width:20px;height:20px;margin-top:-10px;border-radius:50%;background:var(--c);border:2px solid var(--ink)}
+.sw.on{background:#ffe9d6}.sw.lock{opacity:.55}
+.save{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 14px;align-items:center;border-top:3px dashed var(--ink);padding-top:14px}
+#price{font-family:"Titan One",sans-serif;font-size:22px;line-height:1.1}
+#saveHint{margin:2px 0 0;font-size:14px;font-weight:700;color:var(--soft)}
+#mine{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap}#mine:empty{display:none}
+#mine button{min-height:42px;padding:4px 14px;border-radius:999px;border:3px solid var(--ink);background:var(--white);font:800 13.5px "M PLUS Rounded 1c",sans-serif;cursor:pointer}
+#mine button[aria-pressed=true]{background:var(--ink);color:var(--white)}
+#status{grid-column:1/-1;margin:0;font-weight:800}#status:empty{display:none}
+@media(max-width:900px){.room{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band closet" id="closet">
+  <div class="wrap">
+    <div class="head"><h2 class="big">The closet</h2><p class="lede">Your Gachi wears anything you've pulled. Locked pieces show what's still out there.</p></div>
+    <div class="room">
       <div>
-        <h1>DUK Studio</h1>
-        <p>Your Dial-Up Kid, your way. Swap outfits, eyes, hair and headgear from across the collection, pick a face and an animation, and save it to your NFT.</p>
+        <div class="case"><canvas id="bgc" width="512" height="512" aria-hidden="true"></canvas><canvas id="stage" width="512" height="512" aria-label="Live preview of your Gachi"></canvas></div>
+        <div class="below"><p id="changes"></p><button class="btn" id="rand" type="button">Shuffle</button><button class="btn" id="reset" type="button">Reset</button></div>
+        <p id="note"></p>
       </div>
-    </div>
-    <div class="win" id="studio">
-      <div class="bar"><span>duk_studio.exe — preview is free</span><i></i><i></i><i></i></div>
-      <div class="body studio">
-        <div class="stagewrap">
-          <canvas id="stage" width="512" height="512" aria-label="Live preview of your Dial-Up Kid"></canvas>
-          <div class="tools">
-            <button class="btn" id="rand" type="button">Randomise</button>
-            <button class="btn" id="reset" type="button">Reset</button>
-          </div>
-          <p id="changes">No changes yet</p>
-          <p id="note"></p>
-        </div>
-        <div>
-          <div id="tabs" role="tablist" aria-label="Customise"></div>
-          <div id="opts" class="inset"></div>
-          <div class="save inset">
-            <div>
-              <b id="price">Free to preview</b>
-              <p id="saveHint">Connect a wallet that holds a Dial-Up Kid to save your look on-chain. One fee covers every change you make.</p>
-              <div id="mine"></div>
-            </div>
-            <button class="btn go" id="saveBtn" type="button" disabled>Save to my NFT</button>
-            <p id="status" role="status"></p>
-          </div>
+      <div class="panel">
+        <div id="tabs" aria-label="Pieces"></div>
+        <h3 id="railTitle">Pick an outfit</h3>
+        <div id="tints" hidden></div>
+        <div id="opts"></div>
+        <div class="save">
+          <div><div id="price">Preview mode</div><p id="saveHint">Connect your wallet to load your Gachis and your closet.</p></div>
+          <button class="btn hot" id="saveBtn" type="button" disabled>Save to my Gachi</button>
+          <div id="mine"></div>
+          <p id="status" role="status"></p>
         </div>
       </div>
     </div>
@@ -116,106 +210,94 @@ a{color:inherit}img{max-width:100%;display:block}
 </section>
 
 <style>
-.how{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-.how div{padding:14px}
-.how b{display:block;font-family:"Rubik Mono One",sans-serif;color:var(--pink);font-size:15px;margin-bottom:6px}
-.how p{margin:0;font-size:15px}
-@media(max-width:800px){.how{grid-template-columns:minmax(0,1fr)}}
+.oddsGrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;margin-top:28px}
+.pk{border:4px solid var(--ink);border-radius:24px;padding:16px;background:var(--white);box-shadow:0 8px 0 var(--ink)}
+.pk header{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.pk .cap{width:40px;height:40px;background:no-repeat center/contain;flex:none}
+.pk h3{font-size:22px}
+.pk .meta{font-weight:800;font-size:14px;margin:0 0 10px}
+.pk ul{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.pk li{display:grid;grid-template-columns:1fr auto;font-size:14px;font-weight:700}
+.pk li i{display:inline-block;width:12px;height:12px;border-radius:50%;border:2px solid var(--ink);margin-right:6px;vertical-align:-1px;background:var(--g)}
+.pk .g{margin:10px 0 0;font-size:13px;font-weight:700;color:var(--soft)}
+@media(max-width:1000px){.oddsGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.oddsGrid{grid-template-columns:minmax(0,1fr)}}
 </style>
-<section class="band">
-  <div class="wrap win">
-    <div class="bar"><span>how_it_works.txt</span><i></i><i></i><i></i></div>
-    <div class="body how">
-      <div class="inset"><b>Mix anything</b><p>Every outfit, eye style, hairstyle, helmet, balaclava colour, mask, background and FX in the collection is open to every holder.</p></div>
-      <div class="inset"><b>Make it move</b><p>Pick a face and an animation: blink, wink, smile, laugh, smug, side-eye and more. Your Kid loops it on-chain.</p></div>
-      <div class="inset"><b>Save once</b><p>Previewing is free. When you like it, one small payment updates your NFT's art and traits.</p></div>
-    </div>
+<section class="band" id="odds">
+  <div class="wrap">
+    <h2 class="big">Odds, out in the open</h2>
+    <p class="lede">Every item slot rolls on these chances. The first slot in each pack is guaranteed at least the rarity shown.</p>
+    <div class="oddsGrid" id="oddsGrid"></div>
   </div>
 </section>
 
 <style>
-.filters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) auto;gap:8px;margin-bottom:12px}
-.filters label{font-size:13px;color:var(--soft);display:grid;gap:4px}
-.filters select{font:16px "Space Grotesk",sans-serif;min-height:44px;padding:6px 8px;background:var(--face);color:var(--ink);border:2px solid;border-color:var(--lo) var(--hi) var(--hi) var(--lo)}
-.filters .btn{align-self:end}
-.count{font-size:14px;color:var(--soft);margin:0 0 10px}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:6px;padding:6px;max-height:760px;overflow:auto}
-.grid button{aspect-ratio:1;border:0;padding:0;background-size:1000% auto;background-color:#222;cursor:pointer;position:relative}
-.grid button span{position:absolute;left:4px;bottom:4px;font-size:12px;font-weight:700;background:rgba(0,0,0,.65);color:#fff;padding:1px 5px}
-@media(max-width:900px){.filters{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.coll{background:var(--candy);border-top:3px solid var(--ink);border-bottom:3px solid var(--ink)}
+.coll .big{color:var(--white);-webkit-text-stroke:3px var(--ink);paint-order:stroke fill;text-shadow:0 6px 0 var(--ink)}
+.coll .lede{color:var(--white);font-weight:700}
+.filters{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin:22px 0 12px}
+.filters label{display:grid;gap:4px;font-weight:800;font-size:14px;flex:1 1 170px;color:var(--white)}
+.filters select{font:700 16px "M PLUS Rounded 1c",sans-serif;min-height:46px;padding:6px 12px;border:3px solid var(--ink);border-radius:16px;background:var(--white);color:var(--ink)}
+.count{margin:0 0 14px;font-weight:800;color:var(--white)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:16px}
+.grid button{all:unset;box-sizing:border-box;cursor:pointer;border:4px solid var(--ink);border-radius:20px;overflow:hidden;background:var(--white);display:grid;box-shadow:0 6px 0 var(--ink);transition:transform .1s}
+.grid button:hover{transform:translateY(-3px)}
+.grid button:focus-visible{outline:4px solid var(--white);outline-offset:3px}
+.grid .pic{aspect-ratio:1;background-size:1000% auto;background-color:#ddd}
+.grid .cap{padding:6px 10px 8px;font-size:12.5px;line-height:1.3;font-weight:700;border-top:3px solid var(--ink)}
+.grid .cap b{display:block;font-size:14px;font-weight:800}
+.grid .more{justify-content:center;align-content:center;padding:14px;font-weight:800}
+.traits{display:none}
 </style>
-<section class="band" id="gallery">
-  <div class="wrap win">
-    <div class="bar"><span>gallery.exe — all 500 Dial-Up Kids</span><i></i><i></i><i></i></div>
-    <div class="body">
-      <div class="filters">
-        <label>Character<select id="fChar"></select></label>
-        <label>Headgear<select id="fHead"></select></label>
-        <label>Background<select id="fBg"></select></label>
-        <label>FX<select id="fFx"></select></label>
-        <button class="btn" id="fReset" type="button">Reset</button>
-      </div>
-      <p class="count" id="count">Loading the Kids…</p>
-      <div class="grid inset" id="grid"></div>
+<section class="band coll" id="collection">
+  <div class="wrap">
+    <h2 class="big">500 Gachis</h2>
+    <p class="lede">How every Gachi looks at mint. Tap one to try it in the closet.</p>
+    <div class="filters">
+      <label>Character<select id="fChar"></select></label>
+      <label>Headgear<select id="fHead"></select></label>
+      <label>Background<select id="fBg"></select></label>
+      <label>Effect<select id="fFx"></select></label>
+      <button class="btn" id="fReset" type="button">Clear</button>
     </div>
+    <p class="count" id="count">Loading Gachis…</p>
+    <div class="grid" id="grid"></div>
+    <div class="traits"><div id="tBg"></div><div id="tHead"></div><div id="tFx"></div></div>
   </div>
 </section>
 
 <style>
-.traits{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(16px,2.4vw,28px)}
-.traits h3{font-size:18px;margin-bottom:12px}
-.row{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr) 3.2em;gap:10px;align-items:center;font-size:15px;margin-bottom:6px}
-.row .track{height:18px}
-.row .fill{height:100%;background:var(--pink)}
-.row b{text-align:right}
-@media(max-width:820px){.traits{grid-template-columns:minmax(0,1fr)}}
+.faq details{border:4px solid var(--ink);border-radius:22px;margin-bottom:12px;background:var(--white);box-shadow:0 5px 0 var(--ink)}
+.faq summary{cursor:pointer;padding:16px 20px;font-weight:800;font-size:17px;min-height:44px}
+.faq details p{margin:0;padding:0 20px 18px;max-width:68ch}
+.mint{background:var(--ink);color:var(--white)}
+.mint .wrap{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:20px;align-items:center}
+.mint .big{color:var(--tang)}
+.mint p{margin:12px 0 0;max-width:56ch;font-size:17px}
+footer{background:var(--ink);color:#cbbfe0;padding:0 max(4vw,16px) 40px;font-size:13.5px}
+@media(max-width:700px){.mint .wrap{grid-template-columns:minmax(0,1fr)}}
 </style>
-<section class="band" id="traits">
-  <div class="wrap win">
-    <div class="bar"><span>traits.exe — the collection at mint</span><i></i><i></i><i></i></div>
-    <div class="body traits">
-      <div><h3>Backgrounds</h3><div id="tBg"></div></div>
-      <div><h3>Headgear</h3><div id="tHead"></div><h3 style="margin-top:22px">FX</h3><div id="tFx"></div></div>
-    </div>
+<section class="band faq" id="faq">
+  <div class="wrap">
+    <h2 class="big">Questions</h2>
+    <details open><summary>How do packs work?</summary><p>Pick a tier, pay in SOL, and the capsule cracks open with 2 to 5 random items. They go straight into your closet, tied to your wallet, and work on any Gachi you hold.</p></details>
+    <details><summary>Does it cost anything to change my Gachi's look?</summary><p>No. Equipping is free. You only pay for packs. When you save, your Gachi's image, looping animation and traits update on-chain.</p></details>
+    <details><summary>What's always in my closet?</summary><p>Every piece your Gachi minted with, plus the basics: neutral face, blink, still and no effect.</p></details>
+    <details><summary>Can I sell items I pull?</summary><p>Not separately. Items are bound to your wallet's closet. Your Gachi itself trades like any NFT, wearing whatever it was last saved in.</p></details>
+    <details><summary>Where do the characters come from?</summary><p>The base 3D characters are a free CC0 pack by Broadside 2037. GACHI adds the renders, backgrounds, colourways, animations, items and packs.</p></details>
   </div>
 </section>
-
-<style>
-.faq details{margin-bottom:8px}
-.faq summary{cursor:pointer;padding:12px 14px;font-weight:700;min-height:44px}
-.faq details p{margin:0;padding:0 14px 14px;max-width:70ch}
-.mint{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:20px;align-items:center}
-.mint h2{font-size:clamp(24px,3.2vw,38px)}
-.mint p{margin:10px 0 0;max-width:60ch}
-footer{color:#fff;font-size:14px;text-align:center;padding:28px 16px 40px}
-@media(max-width:700px){.mint{grid-template-columns:minmax(0,1fr)}}
-</style>
-<section class="band" id="faq">
-  <div class="wrap win faq">
-    <div class="bar"><span>help.hlp</span><i></i><i></i><i></i></div>
-    <div class="body">
-      <details class="inset" open><summary>What can I change?</summary><p>Your Kid, outfit, eyes, hair, headgear (with balaclava colours), mask, facial expression, animation, background and FX. Anything that appears in the collection is available to every holder.</p></details>
-      <details class="inset"><summary>How much does saving cost?</summary><p>Previewing is free. Saving is one small fee in SOL per save, however many things you change. A DUK token may be accepted for saves in future.</p></details>
-      <details class="inset"><summary>What happens when I save?</summary><p>Your NFT's image, animation and traits update to the new look. It's still the same NFT in your wallet; only its art and metadata change.</p></details>
-      <details class="inset"><summary>Where do the characters come from?</summary><p>The base 3D characters are a CC0 (public domain) pack by Broadside 2037. Dial-Up Kids adds the renders, backgrounds, colourways, animations, traits and the Studio.</p></details>
-      <details class="inset"><summary>Which chain?</summary><p>Solana, as Metaplex Core assets with 5% royalties.</p></details>
-    </div>
+<section class="band mint" id="mint">
+  <div class="wrap">
+    <div><h2 class="big">Mint is coming</h2><p>500 Gachis on Solana, launching on LaunchMyNFT. The official link appears here first. We never DM links.</p></div>
+    <a class="btn" href="#mint" aria-disabled="true">Link soon</a>
   </div>
 </section>
-<section class="band" id="mint">
-  <div class="wrap win">
-    <div class="bar"><span>mint.exe</span><i></i><i></i><i></i></div>
-    <div class="body mint">
-      <div><h2>Mint opens on LaunchMyNFT</h2><p>Allowlist first, then public. The official mint link is posted here and pinned on our socials before mint day. We'll never DM you a link.</p></div>
-      <a class="btn go" href="#mint" aria-disabled="true">Mint link coming soon</a>
-    </div>
-  </div>
-</section>
-<footer>Dial-Up Kids · base characters CC0 by Broadside 2037 · Not financial advice.</footer>
+<footer>GACHI. Base characters CC0 by Broadside 2037. Packs contain random items; odds are listed above. Not financial advice.</footer>
 
 <script src="studio.js"></script>
 <script src="web3.min.js"></script>
-<script src="wallet.js"></script>
+<script src="gachi.js"></script>
 <script src="gallery.js"></script>
 </body>
 </html>

@@ -1,36 +1,41 @@
-# Dial-Up Kids — site + DUK Studio
+# GACHI
 
-500 hand-made 3D anime PFPs on Solana (Metaplex Core). The site's hero is the **DUK Studio**: holders mix any outfit,
-eyes, hair, headgear (with balaclava colours), mask, face, animation, background and FX from across the collection,
-preview it live for free, then pay one small fee to save the new look to their NFT.
+500 hand-made 3D anime PFPs on Solana (Metaplex Core), with a gacha closet: holders open capsule packs to collect
+outfits, eyes, hair, headgear, balaclava dyes, masks, faces, animations, backgrounds and effects, then dress their
+Gachi for free. Saving updates the NFT's image, MP4 loop and traits on-chain.
 
 ## How it works
-- `public/` — the site (`index.html`, `studio.js`, `wallet.js`, `gallery.js`). The Studio assembles a Kid on a canvas from
-  pre-rendered layers in `public/w/` (Blender renders: skin, eyes, outfit, hair, mask, headgear, plus face frames for animations).
-- `wardrobe.js` — save API. `POST /api/quote` → the wallet pays `FEE_SOL` to `TREASURY` with memo `DUK:<nonce>` →
-  `POST /api/save` verifies the payment on-chain, checks ownership, renders a 1024 px PNG + MP4 loop with the same layers,
-  writes metadata (traits + the Studio config under `properties.duk`), and updates the Core asset's URI.
-- Payment currency is chosen server-side, so an SPL token (e.g. a future DUK token) can be added in `wardrobe.js` without changing the site.
+- `public/` — the site. `gachi.js` runs the pack machine, reveal, wallet and closet; `studio.js` assembles a Gachi live on a
+  canvas from pre-rendered Blender layers in `public/w/` (skin, eyes, outfit, hair, mask, headgear + face frames for animations).
+  `w/items.json` is the item catalog (169 items, five rarities) and the pack tiers with their odds.
+- `wardrobe.js` — the API:
+  - `POST /api/pack/quote` → the wallet pays the tier price to `TREASURY` with memo `GACHI:<nonce>` → `POST /api/pack/open`
+    verifies the payment on-chain, rolls items with `crypto.randomInt` against the published odds (first slot floored to the
+    tier's guarantee) and adds them to the wallet's closet (`DATA_DIR/closets/`).
+  - `GET /api/equip/nonce` → the holder signs a message (free, no transaction) → `POST /api/equip` checks the signature, that
+    the wallet holds the Gachi, and that every piece is in its closet or was part of the Gachi's original look; then renders a
+    1024 px PNG + MP4 loop, writes metadata (`properties.gachi = { original, current }`) and updates the Core asset's URI.
+- Payment currency is decided server-side, so a token can be added later without changing the site.
 
 ## Environment variables
 | Var | Meaning |
 | --- | --- |
 | `SOLANA_RPC` | RPC URL (default devnet). Use a paid RPC on mainnet. |
-| `COLLECTION` | Core collection address. Saving is off until this and `TREASURY` are set. |
-| `TREASURY` | Wallet that receives save fees. |
-| `FEE_SOL` | Fee per save (default 0.02). |
-| `UPDATE_SECRET` | Secret key (base58 or JSON array) of a key allowed to update the assets. Use an **Update Delegate** key, never your main wallet. Without it, saves render but don't update the NFT. |
+| `COLLECTION` | Core collection address. Packs and equip stay in demo mode until this and `TREASURY` are set. |
+| `TREASURY` | Wallet that receives pack payments. |
+| `UPDATE_SECRET` | Secret key (base58 or JSON array) allowed to update assets. Use an **Update Delegate** key, never your main wallet. |
 | `PUBLIC_URL` | Public base URL of this server (used in metadata links). |
-| `DATA_DIR` | Where rendered art/metadata are stored (mount a Railway volume at `/data`). |
+| `DATA_DIR` | Where closets and rendered art are stored (Railway volume at `/data`). |
 
 ## Devnet test
-`node tools/devnet_setup.js <your-wallet> <public-url>` creates a test collection, mints 10 Kids to your wallet and prints
-the variables to set. Test the full save flow on devnet before mainnet.
+`node tools/devnet_setup.js <your-wallet> <public-url>` creates a test collection, mints 10 Gachis to your wallet and prints
+the variables to set. Test packs and equip on devnet before mainnet.
 
-## Mainnet notes
-- After the LaunchMyNFT mint, add an Update Delegate plugin on the collection with the server's key (signed once by the
-  collection's update authority). Confirm on-chain who holds update authority first.
-- Rendered files are served from this server. For permanence, move them to Arweave/Irys before marketing upgrades as permanent.
-- Have the save flow reviewed before handling real funds.
+## Before mainnet
+- Paid packs with random items are loot boxes. Items are wallet-bound and odds are published, but get legal advice for the
+  countries you sell into (including Australia) before turning paid packs on.
+- After the LaunchMyNFT mint, confirm who holds the collection's update authority and add an Update Delegate for the server key.
+- Rendered files are served from this server; move them to Arweave/Irys for permanence.
+- Have the payment and equip flows reviewed before real funds touch them.
 
 Base characters: CC0 pack by Broadside 2037.

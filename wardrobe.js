@@ -1,4 +1,4 @@
-// DUK Studio save API: quote -> pay (SOL transfer + memo) -> verify -> compose 1024 art + MP4 loop -> update the Core asset.
+// GACHI API: packs (quote -> pay SOL + memo -> verify -> roll), wallet-bound closets, free signed equip -> 1024 art + MP4 loop -> Core asset update.
 // Env: SOLANA_RPC, TREASURY, FEE_SOL, COLLECTION, UPDATE_SECRET (update authority or Update Delegate key), PUBLIC_URL, DATA_DIR
 const fs = require("fs");
 const path = require("path");
@@ -30,13 +30,52 @@ let M = null, SC = null;
 const load = () => { M = JSON.parse(fs.readFileSync(path.join(WDIR, "manifest.json"))); SC = JSON.parse(fs.readFileSync(path.join(WDIR, "scene.json"))); };
 const charName = c => `${M.chars[c].name} #${M.chars[c].num}`;
 
+// ---------------------------------------------------------------- items + closets
+let ITEMS = null;
+const loadItems = () => { ITEMS = JSON.parse(fs.readFileSync(path.join(WDIR, "items.json"))); ITEMS.byId = new Map(ITEMS.items.map(i => [i.id, i])); };
+const closetFile = w => path.join(DATA, "closets", w.replace(/[^A-Za-z0-9]/g, "") + ".json");
+function closet(w) { try { return JSON.parse(fs.readFileSync(closetFile(w))); } catch { return { items: [], pulls: [] }; } }
+function saveCloset(w, c) { fs.mkdirSync(path.join(DATA, "closets"), { recursive: true }); fs.writeFileSync(closetFile(w), JSON.stringify(c)); }
+
+// item ids a config uses (free things excluded)
+function piecesOf(cf) {
+  const ids = [`outfit:${cf.outfit}`, `eyes:${cf.eyes}`, `bg:${cf.bg}`];
+  if (cf.hair && !cf.headgear) ids.push(`hair:${cf.hair}`);
+  if (cf.mask) ids.push(`mask:${cf.mask}`);
+  if (cf.headgear) ids.push(`headgear:${cf.headgear}`);
+  if (cf.tint && cf.tint !== "Original") ids.push(`tint:${cf.tint}`);
+  if (cf.expr !== "Neutral") ids.push(`expr:${cf.expr}`);
+  if (!["still", "blink"].includes(cf.motion)) ids.push(`motion:${cf.motion}`);
+  if (cf.fx !== "None") ids.push(`fx:${cf.fx}`);
+  return ids;
+}
+
+// roll a pack: rarity by the tier's odds, first slot floored to the tier's guarantee, unowned items preferred
+function rollPack(pack, owned) {
+  const R = ITEMS.rarities, out = [];
+  const pickR = (minIdx) => {
+    const w = pack.odds.map((o, i) => i >= minIdx ? o : 0), tot = w.reduce((a, b) => a + b, 0);
+    let x = crypto.randomInt(0, 1e9) / 1e9 * tot;
+    for (let i = 0; i < w.length; i++) { if ((x -= w[i]) < 0) return R[i]; }
+    return R[R.length - 1];
+  };
+  for (let k = 0; k < pack.items; k++) {
+    const r = pickR(k === 0 ? R.indexOf(pack.floor) : 0);
+    const pool = ITEMS.items.filter(i => i.rarity === r);
+    let it = pool[crypto.randomInt(0, pool.length)];
+    if (owned.has(it.id)) it = pool[crypto.randomInt(0, pool.length)];       // one reroll on duplicates
+    out.push({ id: it.id, dupe: owned.has(it.id) }); owned.add(it.id);
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------- config validation
 function validate(cf) {
   if (!cf || typeof cf !== "object") throw new Error("missing config");
   const C = M.chars, has = (c, n) => c && C[c] && C[c].full[n];
   const out = {};
   for (const k of ["base", "eyes", "outfit"]) { if (!C[cf[k]]) throw new Error(`bad ${k}`); out[k] = cf[k]; }
-  if (C[out.eyes].cls === "helmet") throw new Error("bad eyes");
+  if (C[out.eyes].cls === "helmet" && out.eyes !== out.base) throw new Error("bad eyes");
   for (const k of ["hair", "mask", "headgear"]) { if (cf[k] && !has(cf[k], k)) throw new Error(`bad ${k}`); out[k] = cf[k] || null; }
   out.tint = out.headgear && C[out.headgear].cls === "bala" && cf.tint in TINTS ? cf.tint : "Original";
   if (!M.exprs.includes(cf.expr)) throw new Error("bad face"); out.expr = cf.expr;
@@ -192,7 +231,7 @@ function attributes(cf) {
     ["Hair", cf.headgear ? "Covered" : cf.hair ? charName(cf.hair) : "None"],
     ["Headgear", cf.headgear ? `${charName(cf.headgear)}${M.chars[cf.headgear].cls === "bala" ? " balaclava" : " helmet"}` : "None"],
     ["Mask", cf.mask ? charName(cf.mask) : "None"], ["Expression", EXPR_LABEL[cf.expr]], ["Animation", MOTIONS[cf.motion]],
-    ["Background", tier.name], ["Background Tier", tier.rarity], ["FX", cf.fx], ["Customised", "Yes"]];
+    ["Background", tier.name], ["Background Tier", tier.rarity], ["FX", cf.fx], ["Styled", "Yes"]];
   if (cf.headgear && M.chars[cf.headgear].cls === "bala") a.splice(5, 0, ["Balaclava Colour", cf.tint]);
   return a.map(([trait_type, value]) => ({ trait_type, value }));
 }
@@ -219,7 +258,7 @@ async function fetchKid(id) {
   const { umi, mpl } = await chain();
   const a = await mpl.fetchAsset(umi, mpl.U.publicKey(id));
   const coll = a.updateAuthority && a.updateAuthority.type === "Collection" ? a.updateAuthority.address.toString() : null;
-  if (ENV.COLLECTION && coll !== ENV.COLLECTION) throw new Error("not a Dial-Up Kid");
+  if (ENV.COLLECTION && coll !== ENV.COLLECTION) throw new Error("That NFT isn't a Gachi.");
   return a;
 }
 
@@ -233,67 +272,87 @@ const usedFile = path.join(DATA, "used-signatures.json");
 const used = new Set(fs.existsSync(usedFile) ? JSON.parse(fs.readFileSync(usedFile)) : []);
 const busy = new Set();
 
+const nacl = require("tweetnacl");
+const bs58 = () => require("bs58").default;
+const equipNonces = new Map();
+
 module.exports = (app) => {
-  load();
+  try { loadItems(); } catch (e) { console.warn("items.json missing; packs disabled"); }
+  try { load(); } catch (e) { console.warn("wardrobe assets missing; Studio saves disabled until public/w is deployed"); }
   app.use("/u", express.static(path.join(DATA, "u"), { maxAge: "1d" }));
 
-  app.get("/api/config", (_, res) => res.json({ enabled: !!(ENV.TREASURY && ENV.COLLECTION), fee: FEE, currency: "SOL", rpc: RPC }));
+  app.get("/api/config", (_, res) => res.json({ enabled: !!(M && ITEMS && ENV.TREASURY && ENV.COLLECTION), rpc: RPC,
+    packs: ITEMS ? ITEMS.packs : [] }));
 
-  app.get("/api/owned", async (req, res) => {
-    try {
-      if (!ENV.COLLECTION) return res.json({ assets: [] });
-      const { umi, mpl } = await chain();
-      const all = await mpl.fetchAssetsByOwner(umi, mpl.U.publicKey(String(req.query.wallet)));
-      const mine = all.filter(a => a.updateAuthority?.type === "Collection" && a.updateAuthority.address.toString() === ENV.COLLECTION).slice(0, 50);
-      const assets = await Promise.all(mine.map(async a => { const j = await jsonOf(a.uri); return { id: a.publicKey.toString(), name: a.name, cfg: j?.properties?.duk || null }; }));
-      res.json({ assets });
-    } catch (e) { res.status(400).json({ error: "Couldn't read that wallet." }); }
-  });
+  app.get("/api/closet", (req, res) => { const c = closet(String(req.query.wallet || "")); res.json({ items: c.items, pulls: c.pulls.slice(-20) }); });
 
-  app.post("/api/quote", async (req, res) => {
+  app.post("/api/pack/quote", (req, res) => {
     try {
-      if (!ENV.TREASURY) throw new Error("Saving isn't open yet.");
-      const cfg = validate(req.body.config);
-      const a = await fetchKid(String(req.body.asset));
-      if (a.owner.toString() !== String(req.body.wallet)) throw new Error("That wallet doesn't hold this Kid.");
+      if (!ENV.TREASURY || !ITEMS) throw new Error("Packs aren't open yet.");
+      const pack = ITEMS.packs.find(p => p.key === req.body.pack); if (!pack) throw new Error("Unknown pack.");
+      const wallet = String(req.body.wallet); new W3.PublicKey(wallet);
       const nonce = crypto.randomBytes(9).toString("base64url");
-      const lamports = Math.round(FEE * W3.LAMPORTS_PER_SOL);
-      quotes.set(nonce, { asset: String(req.body.asset), wallet: String(req.body.wallet), cfg, lamports, exp: Date.now() + 15 * 60e3 });
-      res.json({ nonce, lamports, treasury: ENV.TREASURY, memo: `DUK:${nonce}` });
+      const lamports = Math.round(pack.sol * W3.LAMPORTS_PER_SOL);
+      quotes.set(nonce, { kind: "pack", pack: pack.key, wallet, lamports, exp: Date.now() + 15 * 60e3 });
+      res.json({ nonce, lamports, treasury: ENV.TREASURY, memo: `GACHI:${nonce}` });
     } catch (e) { res.status(400).json({ error: e.message }); }
   });
 
-  app.post("/api/save", async (req, res) => {
-    const { asset, wallet, signature, nonce } = req.body || {};
+  app.post("/api/pack/open", async (req, res) => {
+    const { wallet, signature, nonce } = req.body || {};
     const q = quotes.get(nonce);
     try {
-      if (!q || q.exp < Date.now() || q.asset !== asset || q.wallet !== wallet) throw new Error("Quote expired. Please try again.");
+      if (!q || q.kind !== "pack" || q.exp < Date.now() || q.wallet !== wallet) throw new Error("Quote expired. Please try again.");
       if (used.has(signature) || busy.has(signature)) throw new Error("That payment was already used.");
       busy.add(signature);
-      // 1) verify the payment on-chain
       const tx = await conn.getParsedTransaction(signature, { maxSupportedTransactionVersion: 0, commitment: "confirmed" });
       if (!tx || tx.meta?.err) throw new Error("Payment not found or failed.");
       const ix = tx.transaction.message.instructions;
       const paid = ix.some(i => i.program === "system" && i.parsed?.type === "transfer" && i.parsed.info.source === wallet &&
                                i.parsed.info.destination === ENV.TREASURY && Number(i.parsed.info.lamports) >= q.lamports);
-      const memo = ix.some(i => i.program === "spl-memo" && String(i.parsed) === `DUK:${nonce}`);
+      const memo = ix.some(i => i.program === "spl-memo" && String(i.parsed) === `GACHI:${nonce}`);
       if (!paid || !memo) throw new Error("Payment doesn't match the quote.");
-      used.add(signature); fs.writeFileSync(usedFile, JSON.stringify([...used]));
-      quotes.delete(nonce);
-      // 2) still the owner?
-      const a = await fetchKid(asset);
-      if (a.owner.toString() !== wallet) throw new Error("That wallet no longer holds this Kid.");
-      // 3) render + metadata
+      used.add(signature); fs.writeFileSync(usedFile, JSON.stringify([...used])); quotes.delete(nonce);
+      const c = closet(wallet), owned = new Set(c.items);
+      const pulled = rollPack(ITEMS.packs.find(p => p.key === q.pack), owned);
+      c.items = [...owned]; c.pulls.push({ at: Date.now(), pack: q.pack, sig: signature, items: pulled.map(p => p.id) }); saveCloset(wallet, c);
+      res.json({ items: pulled });
+    } catch (e) { res.status(400).json({ error: e.message }); }
+    finally { busy.delete(signature); }
+  });
+
+  app.get("/api/equip/nonce", (req, res) => {
+    const nonce = crypto.randomBytes(12).toString("base64url");
+    equipNonces.set(nonce, Date.now() + 10 * 60e3);
+    res.json({ nonce, message: `GACHI: restyle ${String(req.query.asset)} (${nonce})` });
+  });
+
+  app.post("/api/equip", async (req, res) => {
+    const { asset, wallet, nonce, signature } = req.body || {};
+    try {
+      if (!ITEMS || !ENV.COLLECTION) throw new Error("Restyling isn't open yet.");
+      const exp = equipNonces.get(nonce); if (!exp || exp < Date.now()) throw new Error("Request expired. Please try again.");
+      equipNonces.delete(nonce);
+      const msg = new TextEncoder().encode(`GACHI: restyle ${asset} (${nonce})`);
+      if (!nacl.sign.detached.verify(msg, Uint8Array.from(Buffer.from(String(signature), "base64")), bs58().decode(String(wallet)))) throw new Error("Signature check failed.");
+      const a = await fetchKid(String(asset));
+      if (a.owner.toString() !== wallet) throw new Error("That wallet doesn't hold this Gachi.");
+      const cur = await jsonOf(a.uri);
+      const original = cur?.properties?.gachi?.original;
+      if (!original) throw new Error("This Gachi's original look couldn't be read.");
+      const cfg = validate({ ...req.body.config, base: original.base });
+      const mine = new Set([...closet(wallet).items, ...piecesOf(original)]);
+      const missing = piecesOf(cfg).filter(id => !mine.has(id));
+      if (missing.length) throw new Error(`You don't own: ${missing.map(id => ITEMS.byId.get(id)?.label || id).join(", ")}.`);
       const ver = Date.now().toString(36);
-      const dir = path.join(DATA, "u", asset, ver); fs.mkdirSync(dir, { recursive: true });
-      const { video } = await renderAll(q.cfg, dir);
+      const dir = path.join(DATA, "u", String(asset), ver); fs.mkdirSync(dir, { recursive: true });
+      const { video } = await renderAll(cfg, dir);
       const base = `${PUB}/u/${asset}/${ver}`;
-      const meta = { name: a.name, symbol: "DUK", description: "A Dial-Up Kid, customised in the DUK Studio.", seller_fee_basis_points: 500,
-        image: `${base}/image.png`, ...(video ? { animation_url: `${base}/loop.mp4` } : {}), attributes: attributes(q.cfg),
+      const meta = { name: a.name, symbol: "GACHI", description: "A Gachi, styled with pieces pulled from GACHI packs.", seller_fee_basis_points: 500,
+        image: `${base}/image.png`, ...(video ? { animation_url: `${base}/loop.mp4` } : {}), attributes: attributes(cfg),
         properties: { files: [{ uri: `${base}/image.png`, type: "image/png" }, ...(video ? [{ uri: `${base}/loop.mp4`, type: "video/mp4" }] : [])],
-                      category: video ? "video" : "image", duk: q.cfg } };
+                      category: video ? "video" : "image", gachi: { original, current: cfg } } };
       fs.writeFileSync(path.join(dir, "metadata.json"), JSON.stringify(meta, null, 2));
-      // 4) point the NFT at the new metadata (needs the update authority or an Update Delegate key)
       let updated = false;
       if (ENV.UPDATE_SECRET && PUB) {
         const { umi, mpl } = await chain();
@@ -301,9 +360,19 @@ module.exports = (app) => {
         await mpl.update(umi, { asset: a, collection: coll, uri: `${base}/metadata.json` }).sendAndConfirm(umi);
         updated = true;
       }
-      res.json({ ok: true, updated, image: `${base}/image.png`, uri: `${base}/metadata.json` });
+      res.json({ ok: true, updated, image: `${base}/image.png` });
     } catch (e) { res.status(400).json({ error: e.message }); }
-    finally { busy.delete(signature); }
+  });
+
+  app.get("/api/owned", async (req, res) => {
+    try {
+      if (!ENV.COLLECTION) return res.json({ assets: [] });
+      const { umi, mpl } = await chain();
+      const all = await mpl.fetchAssetsByOwner(umi, mpl.U.publicKey(String(req.query.wallet)));
+      const mine = all.filter(a => a.updateAuthority?.type === "Collection" && a.updateAuthority.address.toString() === ENV.COLLECTION).slice(0, 50);
+      const assets = await Promise.all(mine.map(async a => { const j = await jsonOf(a.uri); return { id: a.publicKey.toString(), name: a.name, original: j?.properties?.gachi?.original || null, cfg: j?.properties?.gachi?.current || null }; }));
+      res.json({ assets });
+    } catch (e) { res.status(400).json({ error: "Couldn't read that wallet." }); }
   });
 
   // local test hook (off in production): render a config without payment
@@ -315,3 +384,4 @@ module.exports = (app) => {
 };
 module.exports.validate = (c) => { load(); return validate(c); };
 module.exports.renderAll = async (c, d) => { load(); return renderAll(validate(c), d); };
+module.exports._test = { rollPack, items: () => { loadItems(); return ITEMS; } };

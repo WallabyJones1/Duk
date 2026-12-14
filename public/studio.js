@@ -1,4 +1,4 @@
-// DUK Studio: live, animated Dial-Up Kid customiser. Assembles a Kid from wardrobe layers on a canvas.
+// GACHI closet: live, animated Gachi customiser. Assembles a Gachi from wardrobe layers on a canvas.
 (() => {
 const $ = s => document.querySelector(s);
 const esc = v => String(v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -12,7 +12,24 @@ const MOTIONS = [
 const EXPR_LABEL = {"Neutral": "Neutral", "Happy": "Laugh", "Grin": "Smile", "Wink": "Wink", "Angry": "Angry", "Sad": "Sad",
                     "Shocked": "Shocked", "Sleepy": "Sleepy", "Side-Eye": "Side-eye", "Smug": "Smug"};
 
-let M = null, SC = null;                      // manifest, scene (backgrounds + fx)
+let M = null, SC = null, IT = null;           // manifest, scene (backgrounds + fx), gacha items
+const RCOL = ["var(--r0)", "var(--r1)", "var(--r2)", "var(--r3)", "var(--r4)"];
+let baseline = null;                          // the held Gachi's original look (its pieces are always owned)
+function piecesOf(cf) {
+  const ids = [`outfit:${cf.outfit}`, `eyes:${cf.eyes}`, `bg:${cf.bg}`];
+  if (cf.hair && !cf.headgear) ids.push(`hair:${cf.hair}`);
+  if (cf.mask) ids.push(`mask:${cf.mask}`);
+  if (cf.headgear) ids.push(`headgear:${cf.headgear}`);
+  if (cf.tint && cf.tint !== "Original") ids.push(`tint:${cf.tint}`);
+  if (cf.expr !== "Neutral") ids.push(`expr:${cf.expr}`);
+  if (!["still", "blink"].includes(cf.motion)) ids.push(`motion:${cf.motion}`);
+  if (cf.fx !== "None") ids.push(`fx:${cf.fx}`);
+  return ids;
+}
+// in preview mode (no Gachi loaded) the current Gachi's own pieces count as owned
+const owns = id => (window.gachiCloset && window.gachiCloset.has(id)) ||
+  piecesOf(baseline || { ...defaultsFor(S.base), expr: "Neutral", motion: "still", bg: "", fx: "None" }).includes(id);
+const rarityOf = id => { const it = IT && IT.byId.get(id); return it ? IT.rarities.indexOf(it.rarity) : -1; };
 const imgs = new Map();
 const img = src => {
   if (!imgs.has(src)) imgs.set(src, new Promise(res => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; }));
@@ -132,10 +149,14 @@ function glitch(g, seed) {
 
 async function render(target, fr) {
   await composeChar(fr); outline();
-  const g = target.getContext("2d");
-  const bg = await img(`w/p/_bg/${S.bg}.webp`); if (bg) g.drawImage(bg, 0, 0, W, W); else { g.fillStyle = "#2fa4a8"; g.fillRect(0, 0, W, W); }
+  const bgc = document.getElementById("bgc");
   const fx = SC.fx.find(f => f.name === S.fx) || {};
-  if (fx.behind) { const i = await img(`w/p/_fx/${fx.key}_behind.webp`); if (i) g.drawImage(i, 0, 0, W, W); }
+  if (bgc) {
+    const b = bgc.getContext("2d");
+    const bg = await img(`w/p/_bg/${S.bg}.webp`); if (bg) b.drawImage(bg, 0, 0, W, W); else { b.fillStyle = "#2d5bff"; b.fillRect(0, 0, W, W); }
+    if (fx.behind) { const i = await img(`w/p/_fx/${fx.key}_behind.webp`); if (i) b.drawImage(i, 0, 0, W, W); }
+  }
+  const g = target.getContext("2d"); g.clearRect(0, 0, W, W);
   g.drawImage(sil, 0, 0); g.drawImage(cv, 0, 0);
   if (fx.front) { const i = await img(`w/p/_fx/${fx.key}_front.webp`); if (i) g.drawImage(i, 0, 0, W, W); }
   if (fx.post) glitch(g, 1234 + (fr.t | 0));
@@ -177,14 +198,18 @@ setInterval(async () => {
   busy = false;
 }, 1000 / 12);
 
-const TABS = [
-  { k: "base", label: "Kid" }, { k: "outfit", label: "Outfit" }, { k: "eyes", label: "Eyes" }, { k: "hair", label: "Hair" },
+const PIECES = [
+  { k: "base", label: "Gachi" }, { k: "outfit", label: "Outfit" }, { k: "eyes", label: "Eyes" }, { k: "hair", label: "Hair" },
   { k: "headgear", label: "Headgear" }, { k: "mask", label: "Mask" }, { k: "expr", label: "Face" }, { k: "motion", label: "Motion" },
-  { k: "bg", label: "Background" }, { k: "fx", label: "FX" }];
-let tab = "base";
+  { k: "bg", label: "Background" }, { k: "fx", label: "Effect" }];
+let tab = "outfit";
 
 function chip(key, val, label, thumb, on, extra = "") {
-  return `<button type="button" class="opt${on ? " on" : ""}" data-k="${key}" data-v="${esc(val)}" aria-pressed="${on}" title="${esc(label)}">` +
+  const id = `${key}:${val}`, r = rarityOf(id), free = !val || r < 0 || key === "base";
+  const lock = !free && !owns(id);
+  const st = r >= 0 ? ` style="--rc:${RCOL[r]}"` : "";
+  const tip = r >= 0 ? ` title="${esc(label)}, ${IT.items.find(i => i.id === id).rarity}${lock ? ", not in your closet yet" : ""}"` : "";
+  return `<button type="button" class="opt${thumb ? "" : " word"}${on ? " on" : ""}${lock ? " lock" : ""}" data-k="${key}" data-v="${esc(val)}" aria-pressed="${on}"${st}${tip}>` +
     (thumb ? `<span class="th" style="background-image:url('${thumb}')${extra}"></span>` : "") + `<span class="lb">${esc(label)}</span></button>`;
 }
 
@@ -193,46 +218,68 @@ function options() {
   const nm = c => `${c.name} #${c.num}`;
   const none = (k) => chip(k, "", "None", null, !S[k]);
   switch (tab) {
-    case "base": return C.map(c => chip("base", c.id, nm(c), L(c.id, "skin_Neutral"), S.base === c.id)).join("");
+    case "base": return C.map(c => chip("base", c.id, nm(c), L(c.id, "thumb"), S.base === c.id)).join("");
     case "outfit": return C.map(c => chip("outfit", c.id, nm(c), L(c.id, "outfit"), S.outfit === c.id)).join("");
-    case "eyes": return C.filter(c => c.cls !== "helmet").map(c => chip("eyes", c.id, nm(c), L(c.id, "eyes_Neutral"), S.eyes === c.id, ";background-size:260%")).join("");
+    case "eyes": return C.filter(c => c.cls !== "helmet").map(c => chip("eyes", c.id, nm(c), L(c.id, "eyes_Neutral"), S.eyes === c.id, ";background-size:250%")).join("");
     case "hair": return none("hair") + C.filter(c => c.layers.hair).map(c => chip("hair", c.id, nm(c), L(c.id, "hair"), S.hair === c.id)).join("");
     case "mask": return none("mask") + C.filter(c => c.layers.mask).map(c => chip("mask", c.id, nm(c), L(c.id, "mask"), S.mask === c.id)).join("");
-    case "headgear": {
-      let h = none("headgear") + C.filter(c => c.layers.headgear).map(c => chip("headgear", c.id, nm(c) + (c.cls === "bala" ? " (balaclava)" : ""), L(c.id, "headgear"), S.headgear === c.id)).join("");
-      if (S.headgear && M.chars[S.headgear].cls === "bala")
-        h = `<div class="tints">${Object.entries(TINTS).map(([n, hx]) => `<button type="button" class="sw${S.tint === n ? " on" : ""}" data-k="tint" data-v="${esc(n)}" aria-pressed="${S.tint === n}" style="--c:${hx || "conic-gradient(#ccc,#666,#ccc)"}"><span>${esc(n)}</span></button>`).join("")}</div>` + h;
-      return h;
-    }
+    case "headgear": return none("headgear") + C.filter(c => c.layers.headgear).map(c => chip("headgear", c.id, nm(c), L(c.id, "headgear"), S.headgear === c.id)).join("");
     case "expr": return M.exprs.map(e => chip("expr", e, EXPR_LABEL[e], null, S.expr === e)).join("");
     case "motion": return MOTIONS.map(m => chip("motion", m.key, m.label, null, S.motion === m.key)).join("");
-    case "bg": return SC.backgrounds.map(b => chip("bg", b.key, `${b.name} · ${b.rarity}`, `w/p/_bg/${b.key}.webp`, S.bg === b.key)).join("");
+    case "bg": return SC.backgrounds.map(b => chip("bg", b.key, b.name, `w/p/_bg/${b.key}.webp`, S.bg === b.key, ";background-size:cover")).join("");
     case "fx": return SC.fx.map(f => chip("fx", f.name, f.name, null, S.fx === f.name)).join("");
   }
 }
 
+function credit(k) {
+  const nm = c => c ? `${M.chars[c].name} #${M.chars[c].num}` : "None";
+  switch (k) {
+    case "base": return nm(S.base);
+    case "outfit": return nm(S.outfit);
+    case "eyes": return nm(S.eyes);
+    case "hair": return S.headgear && S.hair ? "Under the headgear" : nm(S.hair);
+    case "headgear": return S.headgear ? nm(S.headgear) + (M.chars[S.headgear].cls === "bala" ? `, ${S.tint === "Original" ? "original" : S.tint.toLowerCase()} balaclava` : " helmet") : "None";
+    case "mask": return nm(S.mask);
+    case "expr": return EXPR_LABEL[S.expr];
+    case "motion": return (MOTIONS.find(m => m.key === S.motion) || {}).label;
+    case "bg": return (SC.backgrounds.find(b => b.key === S.bg) || {}).name;
+    case "fx": return S.fx;
+  }
+}
+
+function locked() { return piecesOf(S).filter(id => rarityOf(id) >= 0 && !owns(id)); }
+
 function changes() {
   if (!original) return [];
-  const names = { base: "Kid", outfit: "Outfit", eyes: "Eyes", hair: "Hair", mask: "Mask", headgear: "Headgear", tint: "Colour", expr: "Face", motion: "Motion", bg: "Background", fx: "FX" };
+  const names = { base: "Kid", outfit: "Outfit", eyes: "Eyes", hair: "Hair", mask: "Mask", headgear: "Headgear", tint: "Colour", expr: "Face", motion: "Motion", bg: "Background", fx: "Effect" };
   return Object.keys(names).filter(k => (original[k] || null) !== (S[k] || null)).map(k => names[k]);
 }
 
 function ui() {
-  $("#tabs").innerHTML = TABS.map(t => `<button type="button" role="tab" aria-selected="${tab === t.k}" data-tab="${t.k}">${t.label}</button>`).join("");
+  $("#tabs").innerHTML = PIECES.filter(p => p.k !== "base" || !baseline).map(p => `<button type="button" class="${tab === p.k ? "open" : ""}" data-tab="${p.k}" aria-pressed="${tab === p.k}" title="${esc(credit(p.k))}">${p.label}</button>`).join("");
+  const label = PIECES.find(p => p.k === tab).label;
+  const T = { base: "Pick a Gachi", outfit: "Pick an outfit", eyes: "Pick eyes", hair: "Pick a hairstyle", headgear: "Pick headgear", mask: "Pick a mask",
+              expr: "Pick a face", motion: "Pick a motion", bg: "Pick a background", fx: "Pick an effect" };
+  $("#railTitle").textContent = T[tab] || label;
   $("#opts").innerHTML = options();
+  const tints = $("#tints");
+  if (tab === "headgear" && S.headgear && M.chars[S.headgear].cls === "bala") {
+    tints.hidden = false;
+    tints.innerHTML = Object.entries(TINTS).map(([n, hx]) => { const lk = n !== "Original" && !owns(`tint:${n}`);
+      return `<button type="button" class="sw${S.tint === n ? " on" : ""}${lk ? " lock" : ""}" data-k="tint" data-v="${esc(n)}" aria-pressed="${S.tint === n}" style="--c:${hx || "linear-gradient(135deg,#bbb,#555)"}"><span>${esc(n)}${lk ? " (locked)" : ""}</span></button>`; }).join("");
+  } else tints.hidden = true;
   const notes = [];
-  if (S.headgear && S.hair) notes.push("Headgear covers the hair.");
-  if (S.headgear && M.chars[S.headgear].cls === "helmet") notes.push("A full helmet hides the face, so Face and Motion don't show.");
+  if (S.headgear && M.chars[S.headgear].cls === "helmet") notes.push("A full helmet hides the face, so Face and Motion won't show.");
   $("#note").textContent = notes.join(" ");
-  const ch = changes();
-  $("#changes").textContent = ch.length ? `Changed: ${ch.join(", ")}` : "No changes yet";
-  window.dukStudio && window.dukStudio.onChange && window.dukStudio.onChange(ch);
+  const ch = changes(), lk = locked();
+  $("#changes").textContent = lk.length ? `Wearing ${lk.length} locked piece${lk.length > 1 ? "s" : ""}. Pull packs to unlock them.` : ch.length ? "Looking good. Everything here is in your closet." : "Pick a piece, then tap anything to try it on.";
+  window.dukStudio && window.dukStudio.onChange && window.dukStudio.onChange(ch, lk);
 }
 
 document.addEventListener("click", e => {
-  const t = e.target.closest("[data-tab]"); if (t) { tab = t.dataset.tab; ui(); return; }
+  const t = e.target.closest("[data-tab]"); if (t) { tab = t.dataset.tab; ui(); $("#opts").scrollLeft = 0; return; }
   const o = e.target.closest("[data-k]");
-  if (o && o.closest("#studio")) {
+  if (o && (o.closest("#opts") || o.closest("#tints"))) {
     const k = o.dataset.k, v = o.dataset.v || null;
     if (k === "base") { const d = defaultsFor(v); Object.assign(S, { base: v, eyes: d.eyes }); for (const f of listeners) f(); return; }
     if (k === "headgear" && (!v || M.chars[v].cls !== "bala")) S.tint = "Original";
@@ -253,9 +300,10 @@ function randomise() {
 }
 
 async function boot() {
-  [M, SC] = await Promise.all([fetch("w/manifest.json").then(r => r.json()), fetch("w/scene.json").then(r => r.json())]);
+  [M, SC, IT] = await Promise.all([fetch("w/manifest.json").then(r => r.json()), fetch("w/scene.json").then(r => r.json()), fetch("w/items.json").then(r => r.json())]);
+  IT.byId = new Map(IT.items.map(i => [i.id, i]));
   const first = Object.keys(M.chars).includes("Cranberry-Broadside-2271") ? "Cranberry-Broadside-2271" : Object.keys(M.chars)[0];
-  Object.assign(S, defaultsFor(first), { bg: "cyber_grid", fx: "None", motion: "Wink" });
+  Object.assign(S, defaultsFor(first), { bg: "sticker_bomb", fx: "None", motion: "Wink" });
   original = { ...S };
   $("#rand").addEventListener("click", randomise);
   $("#reset").addEventListener("click", () => { Object.assign(S, original); for (const f of listeners) f(); });
@@ -263,8 +311,16 @@ async function boot() {
 }
 
 window.dukStudio = {
-  state: S, get manifest() { return M; },
-  load(cfg) { Object.assign(S, cfg); original = { ...S }; for (const f of listeners) f(); },
+  state: S, get manifest() { return M; }, get items() { return IT; },
+  load(cfg, orig) { Object.assign(S, cfg); original = { ...S }; baseline = orig || null; if (baseline && tab === "base") tab = "outfit"; for (const f of listeners) f(); },
+  refresh() { for (const f of listeners) f(); }, locked, piecesOf,
+  tryOn(ids) {
+    for (const id of ids) { const [k, ...r] = id.split(":"); const v = r.join(":");
+      if (k === "tint") { S.tint = v; continue; }
+      if (k === "headgear" && M.chars[v] && M.chars[v].cls !== "bala") S.tint = "Original";
+      if (k in S) S[k] = v; }
+    for (const f of listeners) f();
+  },
   config() { return JSON.parse(JSON.stringify(S)); },
   changes,
 };
