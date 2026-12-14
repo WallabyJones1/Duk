@@ -503,6 +503,52 @@ module.exports = (app) => {
     } catch (e) { res.status(400).json({ error: e.message }); }
   });
 
+  // ---------------------------------------------------------------- rigged 3D download (holders)
+  const MODEL = require("./model");
+  const modelNonces = new Map(), building = new Map();
+  async function modelFor(asset, name, cfg) {
+    const key = crypto.createHash("sha1").update(JSON.stringify(cfg)).digest("hex").slice(0, 12);
+    const rel = `${asset}/model-${key}.glb`, file = path.join(DATA, "u", rel);
+    if (!fs.existsSync(file)) {
+      if (!building.has(file)) building.set(file, (async () => {
+        const buf = await MODEL.buildModel(cfg, { name, tintHex: TINTS[cfg.tint] || null, frames: timeline(cfg), motionName: MOTIONS[cfg.motion] });
+        fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file + ".tmp", buf); fs.renameSync(file + ".tmp", file);
+      })().finally(() => building.delete(file)));
+      await building.get(file);
+    }
+    return `/u/${rel}`;
+  }
+
+  app.get("/api/model/nonce", (req, res) => {
+    const asset = String(req.query.asset || "");
+    const nonce = crypto.randomBytes(12).toString("base64url");
+    modelNonces.set(nonce, { asset, exp: Date.now() + 10 * 60e3 });
+    res.json({ nonce, message: `GACHI: download the 3D model of ${asset} (${nonce})` });
+  });
+
+  app.post("/api/model", async (req, res) => {
+    const { asset, wallet, nonce, signature } = req.body || {};
+    try {
+      if (!MODEL.available() || !ENV.COLLECTION) throw new Error("3D downloads open after mint.");
+      const n = modelNonces.get(nonce); if (!n || n.exp < Date.now() || n.asset !== asset) throw new Error("Request expired. Please try again.");
+      modelNonces.delete(nonce);
+      const msg = new TextEncoder().encode(`GACHI: download the 3D model of ${asset} (${nonce})`);
+      if (!nacl.sign.detached.verify(msg, Uint8Array.from(Buffer.from(String(signature), "base64")), bs58().decode(String(wallet)))) throw new Error("Signature check failed.");
+      const a = await fetchKid(String(asset));
+      if (a.owner.toString() !== wallet) throw new Error("That wallet doesn't hold this Gachi.");
+      const g = (await jsonOf(a.uri))?.properties?.gachi;
+      if (!g) throw new Error("This Gachi's look couldn't be read.");
+      const cfg = validate(g.current || g.original);
+      const url = await modelFor(String(asset), a.name, cfg);
+      res.json({ url, filename: `${a.name.replace(/[^A-Za-z0-9 #_-]/g, "").replace(/[ #]+/g, "-")}.glb` });
+    } catch (e) { res.status(400).json({ error: e.message }); }
+  });
+
+  if (ENV.DEV_RENDER === "1") app.post("/api/dev-model", async (req, res) => {
+    try { const cfg = validate(req.body.config); res.json({ url: await modelFor("_dev", "Gachi preview", cfg) }); }
+    catch (e) { res.status(400).json({ error: e.message }); }
+  });
+
   app.get("/api/equip/nonce", (req, res) => {
     const nonce = crypto.randomBytes(12).toString("base64url");
     equipNonces.set(nonce, Date.now() + 10 * 60e3);

@@ -53,6 +53,10 @@ display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decor
 <style>
 .hero{background:var(--tang);border-bottom:3px solid var(--ink);position:relative;overflow:hidden;padding-top:clamp(24px,3vw,44px)}
 .hero::before{content:"";position:absolute;inset:0;background:radial-gradient(circle at 20% 30%,rgba(255,255,255,.22) 0 2px,transparent 3px) 0 0/34px 34px;pointer-events:none}
+.waver{position:absolute;bottom:0;left:calc(50% - 170px);width:clamp(200px,17vw,250px);height:auto;pointer-events:none;user-select:none}
+@media(max-width:1099px){.waver{display:none}}
+#odds{position:relative;overflow:hidden;padding-bottom:clamp(140px,15vw,210px)}
+.peeker{position:absolute;right:0;bottom:0;width:clamp(120px,12.5vw,180px);height:auto;pointer-events:none;user-select:none}
 .hero .wrap{position:relative;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(20px,4vw,60px);align-items:center}
 .word{font-size:clamp(84px,15vw,230px);color:var(--white);-webkit-text-stroke:5px var(--ink);paint-order:stroke fill;text-shadow:0 10px 0 var(--ink);letter-spacing:.01em;line-height:.9}
 .hero .lede{color:var(--ink);font-size:clamp(18px,1.8vw,22px);font-weight:700;max-width:30ch}
@@ -112,6 +116,7 @@ display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decor
       <p id="pullNote" role="status"></p>
     </div>
   </div>
+  <img class="waver" src="img/wave.webp" width="380" height="408" alt="" aria-hidden="true" fetchpriority="low" decoding="async">
 </section>
 
 <style>
@@ -210,6 +215,9 @@ transition:transform .45s cubic-bezier(.2,1.4,.4,1),opacity .2s}
 #mine{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap}#mine:empty{display:none}
 #mine button{min-height:42px;padding:4px 14px;border-radius:999px;border:3px solid var(--ink);background:var(--white);font:800 13.5px "M PLUS Rounded 1c",sans-serif;cursor:pointer}
 #mine button[aria-pressed=true]{background:var(--ink);color:var(--white)}
+.save .dl{grid-column:1/-1;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.save .dl .btn{min-height:42px;padding:6px 16px;font-size:14px}
+#dlHint{margin:0;flex:1 1 220px;font-size:13px;font-weight:700;color:var(--soft)}
 #status{grid-column:1/-1;margin:0;font-weight:800}#status:empty{display:none}
 @media(max-width:900px){.room{grid-template-columns:minmax(0,1fr)}}
 </style>
@@ -235,6 +243,7 @@ transition:transform .45s cubic-bezier(.2,1.4,.4,1),opacity .2s}
         <div class="save">
           <div><div id="price">Preview mode</div><p id="saveHint">Connect your wallet to load your Gachis and your closet.</p></div>
           <button class="btn hot" id="saveBtn" type="button" disabled>Save to my Gachi</button>
+          <div class="dl"><button class="btn" id="dlBtn" type="button" disabled>Download rigged 3D</button><p id="dlHint">Holders can download their Gachi as a rigged 3D model (GLB) in its saved look, face and motion included.</p></div>
           <div id="mine"></div>
           <p id="status" role="status"></p>
         </div>
@@ -271,6 +280,7 @@ transition:transform .45s cubic-bezier(.2,1.4,.4,1),opacity .2s}
     <p class="lede">Buy any piece straight from the house, or sell one back instantly. The house takes 5% each way.</p>
     <div class="mkt" id="market"></div>
   </div>
+  <img class="peeker" src="img/peek.webp" width="340" height="383" alt="" aria-hidden="true" loading="lazy" decoding="async">
 </section>
 
 <style>
@@ -326,6 +336,7 @@ footer{background:var(--ink);color:#cbbfe0;padding:0 max(4vw,16px) 40px;font-siz
     <details><summary>Does it cost anything to change my Gachi's look?</summary><p>No. Equipping is free. You only pay for packs. When you save, your Gachi's image, looping animation and traits update on-chain.</p></details>
     <details><summary>What's always in my closet?</summary><p>Every piece your Gachi minted with, plus the basics: neutral face, blink, still and no effect.</p></details>
     <details><summary>Can I sell items I pull?</summary><p>Yes, instantly. Every piece has a set price by rarity. Sell one back to the house and the SOL lands in your wallet, less a 5% fee. You can buy any piece, including one you sold, for its price plus 5%. If one of your Gachis is wearing your only copy, restyle it before you sell.</p></details>
+    <details><summary>Can I download my Gachi in 3D?</summary><p>Yes. Connect the wallet that holds it and tap Download rigged 3D in the closet. You get a GLB with the full humanoid skeleton, wearing the look you last saved, with its face expression set and its motion as a looping animation. It opens in Blender and most 3D tools.</p></details>
     <details><summary>Where do the characters come from?</summary><p>The base 3D characters are a free CC0 pack by Broadside 2037. GACHI adds the renders, backgrounds, colourways, animations, items and packs.</p></details>
   </div>
 </section>

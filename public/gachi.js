@@ -8,7 +8,8 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const wait = ms => new Promise(r => setTimeout(r, calm ? 0 : ms));
 let cfg = { enabled: false, packs: [] }, IT = null, wallet = null, mine = [], chosen = null, tier = "street", lastPull = [], market = null, focus = null;
 window.gachiCloset = new Set();
-window.gachiInv = new Map();          // piece id -> copies owned
+window.gachiInv = new Map();
+if (calm) for (const [sel, still] of [[".waver", "img/wave_still.webp"], [".peeker", "img/peek_still.webp"]]) { const el = $(sel); if (el) el.src = still; }          // piece id -> copies owned
 const setCount = (id, n) => { if (n > 0) { window.gachiInv.set(id, n); window.gachiCloset.add(id); } else { window.gachiInv.delete(id); window.gachiCloset.delete(id); } };
 const sol = l => (l / 1e9).toFixed(5).replace(/0+$/, "").replace(/\.$/, "");
 const priceOf = id => { const it = IT.byId.get(id), v = market.value[it.rarity], f = market.fee;
@@ -217,6 +218,24 @@ function refresh(ch, lk) {
     !cfg.enabled ? "Saving opens after mint. Pull demo packs and play until then." :
     !chosen ? "Pick a Gachi above to dress it." : lk.length ? "Pull packs to unlock the locked pieces, or swap them out." : "Saving updates your Gachi's art, animation and traits.";
   $("#saveBtn").disabled = !(ready && !lk.length && ch.length);
+  $("#dlBtn").disabled = !ready;
+  $("#dlHint").textContent = ready ? (ch.length ? "Downloads your Gachi as last saved. Save first to include these changes." : "A GLB with the full skeleton, your saved look, face and motion.")
+    : "Holders can download their Gachi as a rigged 3D model (GLB) in its saved look, face and motion included.";
+}
+async function download3d() {
+  const b = $("#dlBtn"); b.disabled = true;
+  try {
+    status("Sign the message in your wallet. It's free and doesn't send a transaction.");
+    const n = await fetch(`/api/model/nonce?asset=${encodeURIComponent(chosen.id)}`).then(r => r.json());
+    const signed = await provider().signMessage(new TextEncoder().encode(n.message), "utf8");
+    const signature = btoa(String.fromCharCode(...(signed.signature || signed)));
+    status("Building your 3D model…");
+    const r = await post("/api/model", { asset: chosen.id, wallet, nonce: n.nonce, signature });
+    if (r.error) throw new Error(r.error);
+    const a = document.createElement("a"); a.href = r.url; a.download = r.filename || "gachi.glb"; document.body.append(a); a.click(); a.remove();
+    status("Your 3D model is downloading.");
+  } catch (e) { status("That download didn't work: " + (e.message || e)); }
+  refresh();
 }
 window.dukStudio.onChange = refresh;
 
@@ -238,6 +257,7 @@ async function save() {
 }
 $("#connect").addEventListener("click", connect);
 $("#saveBtn").addEventListener("click", save);
+$("#dlBtn").addEventListener("click", download3d);
 
 // ---------------------------------------------------------------- boot
 Promise.all([fetch("/api/config").then(r => r.json()).catch(() => null), fetch("w/items.json").then(r => r.json())]).then(([c, items]) => {

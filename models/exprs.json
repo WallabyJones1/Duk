@@ -1,0 +1,11 @@
+{
+ "Happy":    {"^target_7$": 1.0},
+ "Grin":     {"^target_5$": 1.0},
+ "Wink":     {"^target_10$": 1.0, "^target_5$": 0.55},
+ "Angry":    {"^target_8$": 1.0, "^target_2$": 0.5},
+ "Sad":      {"^target_6$": 1.0},
+ "Shocked":  {"^target_16$": 1.0, "^target_4$": 1.0},
+ "Sleepy":   {"^target_9$": 0.62, "^target_3$": 0.25},
+ "Side-Eye": {"^target_13$": 1.0, "^target_8$": 0.35},
+ "Smug":     {"^target_5$": 0.45, "^target_9$": 0.3, "^target_14$": 0.6}
+}
