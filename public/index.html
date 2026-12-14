@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dial-Up Kids</title>
+<meta name="claude:search" content="Dial-Up Kids website with the DUK Studio, a live customiser for a 500-piece Solana PFP collection of 3D anime characters. Holders swap outfits, eyes, hair, headgear, masks, faces, animations, backgrounds and FX on an animated preview, then pay a small fee to save the look to their NFT. Styled like a Y2K desktop with chrome windows; also has a gallery, traits and FAQ.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik+Mono+One&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--desk:light-dark(#2fa4a8,#0d3436);--win:light-dark(#d4d4d4,#262a33);--face:light-dark(#ffffff,#14171e);--ink:light-dark(#121218,#eef0f6);--soft:light-dark(#4b4f5c,#a9afbf);--hi:light-dark(#ffffff,#4a5061);--lo:light-dark(#6b6b6b,#05060a);--pink:#ff2f92;--lime:#c6ff3d;--title:linear-gradient(90deg,#0a1a8a,#a9d8ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--desk);color:var(--ink);font:16px/1.55 "Space Grotesk",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Rubik Mono One","Arial Black",sans-serif;font-weight:400;line-height:1.05;margin:0}
+a{color:inherit}img{max-width:100%;display:block}
+.band{padding-block:clamp(24px,3.5vw,48px);padding-inline:max(3vw,16px)}
+.wrap{max-width:1280px;margin:0 auto}
+.win{background:var(--win);border:2px solid;border-color:var(--hi) var(--lo) var(--lo) var(--hi);box-shadow:6px 8px 0 rgba(0,0,0,.28)}
+.bar{background:var(--title);color:#fff;display:flex;align-items:center;gap:8px;padding:6px 8px;font-weight:700;font-size:14px}
+.bar span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar i{width:18px;height:16px;background:var(--win);border:2px solid;border-color:var(--hi) var(--lo) var(--lo) var(--hi);display:inline-block}
+.body{padding:clamp(12px,2vw,24px)}
+.btn{font:700 16px "Space Grotesk",sans-serif;min-height:44px;padding:10px 18px;background:var(--win);color:var(--ink);border:2px solid;border-color:var(--hi) var(--lo) var(--lo) var(--hi);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.btn:active{border-color:var(--lo) var(--hi) var(--hi) var(--lo)}
+.btn.go{background:var(--pink);color:#fff}.btn[disabled]{opacity:.55;cursor:not-allowed}
+.inset{background:var(--face);border:2px solid;border-color:var(--lo) var(--hi) var(--hi) var(--lo)}
+:focus-visible{outline:3px solid var(--lime);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.task{position:sticky;top:0;z-index:20;background:var(--win);border-bottom:2px solid var(--lo);border-top:2px solid var(--hi);display:flex;gap:6px;align-items:center;padding:6px max(2vw,10px);overflow-x:auto}
+.task .start{font-family:"Rubik Mono One",sans-serif;font-size:14px;padding:8px 12px;border:2px solid;border-color:var(--hi) var(--lo) var(--lo) var(--hi);text-decoration:none;flex:none;display:flex;gap:8px;align-items:center}
+.task .start b{width:14px;height:14px;background:conic-gradient(var(--pink) 0 25%,var(--lime) 0 50%,#41e8ff 0 75%,#ffd34d 0)}
+.task nav{display:flex;gap:4px;flex:1}
+.task nav a{flex:none;text-decoration:none;padding:10px 12px;font-weight:500;font-size:15px}
+.task nav a:hover{background:var(--face)}
+.task .wallet{flex:none}
+</style>
+<header class="task">
+  <a class="start" href="#top"><b></b>DUK</a>
+  <nav><a href="#studio">Studio</a><a href="#gallery">Gallery</a><a href="#traits">Traits</a><a href="#faq">FAQ</a><a href="#mint">Mint</a></nav>
+  <button class="btn wallet" id="connect" type="button">Connect wallet</button>
+</header>
+
+<style>
+.intro{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:12px 24px;margin-bottom:18px}
+.intro h1{font-size:clamp(34px,5.4vw,68px);color:#fff;text-shadow:3px 3px 0 var(--pink),6px 6px 0 rgba(0,0,0,.35)}
+.intro p{color:#fff;font-size:clamp(16px,1.5vw,19px);max-width:46ch;margin:10px 0 0}
+.studio{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:clamp(12px,2vw,22px)}
+.stagewrap{position:relative}
+#stage{width:100%;max-width:min(100%,calc(100vh - 200px));min-width:280px;height:auto;aspect-ratio:1;display:block;margin-inline:auto;background:#000}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+#changes{font-size:14px;color:var(--soft);margin:10px 0 0}
+#note{font-size:14px;color:var(--soft);min-height:1.5em;margin:6px 0 0}
+#tabs{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:10px}
+#tabs button{font:700 15px "Space Grotesk",sans-serif;min-height:40px;padding:6px 12px;background:var(--win);color:var(--ink);border:2px solid;border-color:var(--hi) var(--lo) var(--lo) var(--hi);cursor:pointer}
+#tabs button[aria-selected=true]{background:var(--face);border-color:var(--lo) var(--hi) var(--hi) var(--lo);color:var(--pink)}
+#opts{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:6px;padding:8px;max-height:min(560px,62vh);overflow:auto;align-content:start}
+.opt{display:grid;grid-template-rows:auto auto;gap:4px;padding:4px;background:var(--win);border:2px solid;border-color:var(--hi) var(--lo) var(--lo) var(--hi);cursor:pointer;color:var(--ink);font:500 12.5px "Space Grotesk",sans-serif;text-align:center;min-height:44px}
+.opt .th{aspect-ratio:1;background:#1c1438 no-repeat center/contain}
+.opt .lb{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.opt.on{outline:3px solid var(--pink);outline-offset:-3px;background:var(--face)}
+.tints{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}
+.sw{min-height:44px;padding:6px 10px 6px 34px;position:relative;font:500 13px "Space Grotesk",sans-serif;background:var(--win);color:var(--ink);border:2px solid;border-color:var(--hi) var(--lo) var(--lo) var(--hi);cursor:pointer}
+.sw::before{content:"";position:absolute;left:8px;top:50%;width:18px;height:18px;margin-top:-9px;background:var(--c);border:1px solid rgba(0,0,0,.4)}
+.sw.on{outline:3px solid var(--pink);outline-offset:-3px}
+.save{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 16px;align-items:center;margin-top:12px;padding:12px}
+.save b{font-family:"Rubik Mono One",sans-serif;font-size:18px;color:var(--pink)}
+.save p{margin:2px 0 0;font-size:14px;color:var(--soft)}
+#mine{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+#mine button{min-height:44px}
+#status{grid-column:1/-1;font-size:14px;margin:0;min-height:1.4em}
+@media(max-width:880px){.studio{grid-template-columns:minmax(0,1fr)}#opts{max-height:420px}}
+</style>
+<section class="band" id="top">
+  <div class="wrap">
+    <div class="intro">
+      <div>
+        <h1>DUK Studio</h1>
+        <p>Your Dial-Up Kid, your way. Swap outfits, eyes, hair and headgear from across the collection, pick a face and an animation, and save it to your NFT.</p>
+      </div>
+    </div>
+    <div class="win" id="studio">
+      <div class="bar"><span>duk_studio.exe — preview is free</span><i></i><i></i><i></i></div>
+      <div class="body studio">
+        <div class="stagewrap">
+          <canvas id="stage" width="512" height="512" aria-label="Live preview of your Dial-Up Kid"></canvas>
+          <div class="tools">
+            <button class="btn" id="rand" type="button">Randomise</button>
+            <button class="btn" id="reset" type="button">Reset</button>
+          </div>
+          <p id="changes">No changes yet</p>
+          <p id="note"></p>
+        </div>
+        <div>
+          <div id="tabs" role="tablist" aria-label="Customise"></div>
+          <div id="opts" class="inset"></div>
+          <div class="save inset">
+            <div>
+              <b id="price">Free to preview</b>
+              <p id="saveHint">Connect a wallet that holds a Dial-Up Kid to save your look on-chain. One fee covers every change you make.</p>
+              <div id="mine"></div>
+            </div>
+            <button class="btn go" id="saveBtn" type="button" disabled>Save to my NFT</button>
+            <p id="status" role="status"></p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+.how{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.how div{padding:14px}
+.how b{display:block;font-family:"Rubik Mono One",sans-serif;color:var(--pink);font-size:15px;margin-bottom:6px}
+.how p{margin:0;font-size:15px}
+@media(max-width:800px){.how{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band">
+  <div class="wrap win">
+    <div class="bar"><span>how_it_works.txt</span><i></i><i></i><i></i></div>
+    <div class="body how">
+      <div class="inset"><b>Mix anything</b><p>Every outfit, eye style, hairstyle, helmet, balaclava colour, mask, background and FX in the collection is open to every holder.</p></div>
+      <div class="inset"><b>Make it move</b><p>Pick a face and an animation: blink, wink, smile, laugh, smug, side-eye and more. Your Kid loops it on-chain.</p></div>
+      <div class="inset"><b>Save once</b><p>Previewing is free. When you like it, one small payment updates your NFT's art and traits.</p></div>
+    </div>
+  </div>
+</section>
+
+<style>
+.filters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) auto;gap:8px;margin-bottom:12px}
+.filters label{font-size:13px;color:var(--soft);display:grid;gap:4px}
+.filters select{font:16px "Space Grotesk",sans-serif;min-height:44px;padding:6px 8px;background:var(--face);color:var(--ink);border:2px solid;border-color:var(--lo) var(--hi) var(--hi) var(--lo)}
+.filters .btn{align-self:end}
+.count{font-size:14px;color:var(--soft);margin:0 0 10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:6px;padding:6px;max-height:760px;overflow:auto}
+.grid button{aspect-ratio:1;border:0;padding:0;background-size:1000% auto;background-color:#222;cursor:pointer;position:relative}
+.grid button span{position:absolute;left:4px;bottom:4px;font-size:12px;font-weight:700;background:rgba(0,0,0,.65);color:#fff;padding:1px 5px}
+@media(max-width:900px){.filters{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<section class="band" id="gallery">
+  <div class="wrap win">
+    <div class="bar"><span>gallery.exe — all 500 Dial-Up Kids</span><i></i><i></i><i></i></div>
+    <div class="body">
+      <div class="filters">
+        <label>Character<select id="fChar"></select></label>
+        <label>Headgear<select id="fHead"></select></label>
+        <label>Background<select id="fBg"></select></label>
+        <label>FX<select id="fFx"></select></label>
+        <button class="btn" id="fReset" type="button">Reset</button>
+      </div>
+      <p class="count" id="count">Loading the Kids…</p>
+      <div class="grid inset" id="grid"></div>
+    </div>
+  </div>
+</section>
+
+<style>
+.traits{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(16px,2.4vw,28px)}
+.traits h3{font-size:18px;margin-bottom:12px}
+.row{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr) 3.2em;gap:10px;align-items:center;font-size:15px;margin-bottom:6px}
+.row .track{height:18px}
+.row .fill{height:100%;background:var(--pink)}
+.row b{text-align:right}
+@media(max-width:820px){.traits{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band" id="traits">
+  <div class="wrap win">
+    <div class="bar"><span>traits.exe — the collection at mint</span><i></i><i></i><i></i></div>
+    <div class="body traits">
+      <div><h3>Backgrounds</h3><div id="tBg"></div></div>
+      <div><h3>Headgear</h3><div id="tHead"></div><h3 style="margin-top:22px">FX</h3><div id="tFx"></div></div>
+    </div>
+  </div>
+</section>
+
+<style>
+.faq details{margin-bottom:8px}
+.faq summary{cursor:pointer;padding:12px 14px;font-weight:700;min-height:44px}
+.faq details p{margin:0;padding:0 14px 14px;max-width:70ch}
+.mint{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:20px;align-items:center}
+.mint h2{font-size:clamp(24px,3.2vw,38px)}
+.mint p{margin:10px 0 0;max-width:60ch}
+footer{color:#fff;font-size:14px;text-align:center;padding:28px 16px 40px}
+@media(max-width:700px){.mint{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band" id="faq">
+  <div class="wrap win faq">
+    <div class="bar"><span>help.hlp</span><i></i><i></i><i></i></div>
+    <div class="body">
+      <details class="inset" open><summary>What can I change?</summary><p>Your Kid, outfit, eyes, hair, headgear (with balaclava colours), mask, facial expression, animation, background and FX. Anything that appears in the collection is available to every holder.</p></details>
+      <details class="inset"><summary>How much does saving cost?</summary><p>Previewing is free. Saving is one small fee in SOL per save, however many things you change. A DUK token may be accepted for saves in future.</p></details>
+      <details class="inset"><summary>What happens when I save?</summary><p>Your NFT's image, animation and traits update to the new look. It's still the same NFT in your wallet; only its art and metadata change.</p></details>
+      <details class="inset"><summary>Where do the characters come from?</summary><p>The base 3D characters are a CC0 (public domain) pack by Broadside 2037. Dial-Up Kids adds the renders, backgrounds, colourways, animations, traits and the Studio.</p></details>
+      <details class="inset"><summary>Which chain?</summary><p>Solana, as Metaplex Core assets with 5% royalties.</p></details>
+    </div>
+  </div>
+</section>
+<section class="band" id="mint">
+  <div class="wrap win">
+    <div class="bar"><span>mint.exe</span><i></i><i></i><i></i></div>
+    <div class="body mint">
+      <div><h2>Mint opens on LaunchMyNFT</h2><p>Allowlist first, then public. The official mint link is posted here and pinned on our socials before mint day. We'll never DM you a link.</p></div>
+      <a class="btn go" href="#mint" aria-disabled="true">Mint link coming soon</a>
+    </div>
+  </div>
+</section>
+<footer>Dial-Up Kids · base characters CC0 by Broadside 2037 · Not financial advice.</footer>
+
+<script src="studio.js"></script>
+<script src="web3.min.js"></script>
+<script src="wallet.js"></script>
+<script src="gallery.js"></script>
+</body>
+</html>
