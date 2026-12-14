@@ -2,7 +2,11 @@
 (() => {
 const $ = s => document.querySelector(s);
 const esc = v => String(v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const W = 512;
+// Draw at 1024 (full-size layers) when the preview shows at more than ~600 device pixels (retina, big screens),
+// so the closet stays crisp; small screens keep the lighter 512 layers.
+const HI = (() => { const c = document.querySelector(".case"); const w = c ? c.getBoundingClientRect().width || 480 : 480; return w * (window.devicePixelRatio || 1) > 600; })();
+const RES = HI ? "f" : "p", K = HI ? 2 : 1;
+const W = 512 * K;
 const TINTS = {"Original": null, "Hot Pink": "#ff2f92", "Ice Cyan": "#2fd8ff", "Stealth Black": "#34343f", "Toxic Lime": "#9dff2f",
                "Ultra Violet": "#8a3cff", "Racing Red": "#ff3030", "Safety Orange": "#ff8a1a"};
 const MOTIONS = [
@@ -35,8 +39,9 @@ const img = src => {
   if (!imgs.has(src)) imgs.set(src, new Promise(res => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; }));
   return imgs.get(src);
 };
-const L = (c, n) => `w/p/${c}/${n}.webp`;
-const off = (c, n) => M.chars[c] && M.chars[c].layers[n];
+const L = (c, n) => `w/${RES}/${c}/${n}.webp`;        // drawing
+const Lp = (c, n) => `w/p/${c}/${n}.webp`;            // option thumbnails
+const off = (c, n) => M.chars[c] && M.chars[c][HI ? "full" : "layers"][n];
 
 // ---------------------------------------------------------------- state
 const S = { base: null, expr: "Neutral", eyes: null, outfit: null, hair: null, mask: null, headgear: null, tint: "Original",
@@ -86,7 +91,7 @@ async function face(kind, c, expr, w) {
   const name = `${kind}_${expr}@${w}`;
   if (!M.chars[c].anim[name]) return [await layerImg(c, w >= 50 && expr !== "Blink" ? `${kind}_${expr}` : `${kind}_Neutral`)];
   const p = await img(L(c, `${kind}_${expr}_${w}`));
-  return [await layerImg(c, `${kind}_Neutral`), p && { i: p, x: M.patch[2], y: M.patch[0], patch: true }];
+  return [await layerImg(c, `${kind}_Neutral`), p && { i: p, x: M.patch[2] * K, y: M.patch[0] * K, patch: true }];
 }
 
 function drawLayers(g, ls) {
@@ -122,18 +127,18 @@ function outline() {
   t.globalCompositeOperation = "source-in"; t.fillStyle = "#fff"; t.fillRect(0, 0, W, W); t.globalCompositeOperation = "source-over";
   const o = sil.getContext("2d"); o.clearRect(0, 0, W, W);
   // soft drop shadow
-  o.save(); o.filter = "blur(7px)"; o.globalAlpha = .35;
-  for (let a = 0; a < 16; a++) o.drawImage(tmp, 7 + Math.cos(a / 16 * 6.283) * 5, 5 + Math.sin(a / 16 * 6.283) * 5);
+  o.save(); o.filter = `blur(${7 * K}px)`; o.globalAlpha = .35;
+  for (let a = 0; a < 16; a++) o.drawImage(tmp, (7 + Math.cos(a / 16 * 6.283) * 5) * K, (5 + Math.sin(a / 16 * 6.283) * 5) * K);
   o.restore();
   o.save(); o.globalCompositeOperation = "source-in"; o.fillStyle = "#3c1446"; o.fillRect(0, 0, W, W); o.restore();
-  for (let a = 0; a < 12; a++) o.drawImage(tmp, Math.cos(a / 12 * 6.283) * 1.1, Math.sin(a / 12 * 6.283) * 1.1);
+  for (let a = 0; a < 12; a++) o.drawImage(tmp, Math.cos(a / 12 * 6.283) * 1.1 * K, Math.sin(a / 12 * 6.283) * 1.1 * K);
 }
 
 function glitch(g, seed) {
   let r = seed; const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647;
   const d = g.getImageData(0, 0, W, W); const src = new Uint8ClampedArray(d.data);
   for (let k = 0; k < 9; k++) {
-    const y = Math.floor(rnd() * 480), h = 4 + Math.floor(rnd() * 20), dx = Math.floor((rnd() - .5) * 60);
+    const y = Math.floor(rnd() * 480 * K), h = (4 + Math.floor(rnd() * 20)) * K, dx = Math.floor((rnd() - .5) * 60 * K);
     for (let yy = y; yy < Math.min(W, y + h); yy++) for (let x = 0; x < W; x++) {
       const sx = (x - dx + W) % W, i = (yy * W + x) * 4, j = (yy * W + sx) * 4;
       d.data[i] = src[j]; d.data[i + 1] = src[j + 1]; d.data[i + 2] = src[j + 2];
@@ -142,7 +147,7 @@ function glitch(g, seed) {
   const c2 = new Uint8ClampedArray(d.data);
   for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
     const i = (y * W + x) * 4;
-    d.data[i] = c2[(y * W + Math.max(0, x - 4)) * 4]; d.data[i + 2] = c2[(y * W + Math.min(W - 1, x + 4)) * 4 + 2];
+    d.data[i] = c2[(y * W + Math.max(0, x - 4 * K)) * 4]; d.data[i + 2] = c2[(y * W + Math.min(W - 1, x + 4 * K)) * 4 + 2];
   }
   g.putImageData(d, 0, 0);
 }
@@ -153,12 +158,12 @@ async function render(target, fr) {
   const fx = SC.fx.find(f => f.name === S.fx) || {};
   if (bgc) {
     const b = bgc.getContext("2d");
-    const bg = await img(`w/p/_bg/${S.bg}.webp`); if (bg) b.drawImage(bg, 0, 0, W, W); else { b.fillStyle = "#2d5bff"; b.fillRect(0, 0, W, W); }
-    if (fx.behind) { const i = await img(`w/p/_fx/${fx.key}_behind.webp`); if (i) b.drawImage(i, 0, 0, W, W); }
+    const bg = await img(`w/${RES}/_bg/${S.bg}.webp`); if (bg) b.drawImage(bg, 0, 0, W, W); else { b.fillStyle = "#2d5bff"; b.fillRect(0, 0, W, W); }
+    if (fx.behind) { const i = await img(`w/${RES}/_fx/${fx.key}_behind.webp`); if (i) b.drawImage(i, 0, 0, W, W); }
   }
   const g = target.getContext("2d"); g.clearRect(0, 0, W, W);
   g.drawImage(sil, 0, 0); g.drawImage(cv, 0, 0);
-  if (fx.front) { const i = await img(`w/p/_fx/${fx.key}_front.webp`); if (i) g.drawImage(i, 0, 0, W, W); }
+  if (fx.front) { const i = await img(`w/${RES}/_fx/${fx.key}_front.webp`); if (i) g.drawImage(i, 0, 0, W, W); }
   if (fx.post) glitch(g, 1234 + (fr.t | 0));
 }
 
@@ -185,6 +190,7 @@ function timeline() {
 
 // ---------------------------------------------------------------- UI
 const stage = $("#stage");
+for (const c of [stage, $("#bgc")]) if (c) c.width = c.height = W;
 let seq = [{ e: "Neutral", w: 0 }], fi = 0, busy = false, dirty = true;
 listeners.push(() => { seq = timeline(); fi = 0; dirty = true; ui(); });
 const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -209,21 +215,22 @@ function chip(key, val, label, thumb, on, extra = "") {
   const lock = !free && !owns(id);
   const st = r >= 0 ? ` style="--rc:${RCOL[r]}"` : "";
   const tip = r >= 0 ? ` title="${esc(label)}, ${IT.items.find(i => i.id === id).rarity}${lock ? ", not in your closet yet" : ""}"` : "";
-  return `<button type="button" class="opt${thumb ? "" : " word"}${on ? " on" : ""}${lock ? " lock" : ""}" data-k="${key}" data-v="${esc(val)}" aria-pressed="${on}"${st}${tip}>` +
-    (thumb ? `<span class="th" style="background-image:url('${thumb}')${extra}"></span>` : "") + `<span class="lb">${esc(label)}</span></button>`;
+  return `<button type="button" class="opt${thumb == null ? " word" : ""}${on ? " on" : ""}${lock ? " lock" : ""}" data-k="${key}" data-v="${esc(val)}" aria-pressed="${on}"${st}${tip}>` +
+    (thumb === "" ? `<span class="th blank"></span>` : thumb ? `<span class="th" style="background-image:url('${thumb}')${extra}"></span>` : "") + `<span class="lb">${esc(label)}</span>` +
+    ((window.gachiInv && window.gachiInv.get(id)) > 1 ? `<span class="ct" aria-label="${window.gachiInv.get(id)} copies">×${window.gachiInv.get(id)}</span>` : "") + `</button>`;
 }
 
 function options() {
   const C = Object.values(M.chars);
   const nm = c => `${c.name} #${c.num}`;
-  const none = (k) => chip(k, "", "None", null, !S[k]);
+  const none = (k) => chip(k, "", "None", "", !S[k]);
   switch (tab) {
-    case "base": return C.map(c => chip("base", c.id, nm(c), L(c.id, "thumb"), S.base === c.id)).join("");
-    case "outfit": return C.map(c => chip("outfit", c.id, nm(c), L(c.id, "outfit"), S.outfit === c.id)).join("");
-    case "eyes": return C.filter(c => c.cls !== "helmet").map(c => chip("eyes", c.id, nm(c), L(c.id, "eyes_Neutral"), S.eyes === c.id, ";background-size:250%")).join("");
-    case "hair": return none("hair") + C.filter(c => c.layers.hair).map(c => chip("hair", c.id, nm(c), L(c.id, "hair"), S.hair === c.id)).join("");
-    case "mask": return none("mask") + C.filter(c => c.layers.mask).map(c => chip("mask", c.id, nm(c), L(c.id, "mask"), S.mask === c.id)).join("");
-    case "headgear": return none("headgear") + C.filter(c => c.layers.headgear).map(c => chip("headgear", c.id, nm(c), L(c.id, "headgear"), S.headgear === c.id)).join("");
+    case "base": return C.map(c => chip("base", c.id, nm(c), Lp(c.id, "thumb"), S.base === c.id)).join("");
+    case "outfit": return C.map(c => chip("outfit", c.id, nm(c), Lp(c.id, "outfit"), S.outfit === c.id)).join("");
+    case "eyes": return C.filter(c => c.cls !== "helmet").map(c => chip("eyes", c.id, nm(c), Lp(c.id, "eyes_Neutral"), S.eyes === c.id, ";background-size:250%")).join("");
+    case "hair": return none("hair") + C.filter(c => c.layers.hair).map(c => chip("hair", c.id, nm(c), Lp(c.id, "hair"), S.hair === c.id)).join("");
+    case "mask": return none("mask") + C.filter(c => c.layers.mask).map(c => chip("mask", c.id, nm(c), Lp(c.id, "mask"), S.mask === c.id)).join("");
+    case "headgear": return none("headgear") + C.filter(c => c.layers.headgear).map(c => chip("headgear", c.id, nm(c), Lp(c.id, "headgear"), S.headgear === c.id)).join("");
     case "expr": return M.exprs.map(e => chip("expr", e, EXPR_LABEL[e], null, S.expr === e)).join("");
     case "motion": return MOTIONS.map(m => chip("motion", m.key, m.label, null, S.motion === m.key)).join("");
     case "bg": return SC.backgrounds.map(b => chip("bg", b.key, b.name, `w/p/_bg/${b.key}.webp`, S.bg === b.key, ";background-size:cover")).join("");

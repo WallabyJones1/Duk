@@ -1,8 +1,7 @@
-// Gallery + trait bars for the 500 minted Kids (data.json + 10x10 sprite sheets).
+// Gallery + trait bars for the 500 minted Gachis (data.json + one lazy-loaded 384 px WebP each).
 (() => {
 const $ = s => document.querySelector(s);
 const esc = v => String(v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const sp = t => `background-image:url('sprites/s${Math.floor(t.id / 100)}.jpg');background-position:${(t.id % 10) * 100 / 9}% ${Math.floor((t.id % 100) / 10) * 100 / 9}%`;
 const F = { fChar: "char", fHead: "head", fBg: "bg", fFx: "fx" };
 let data = [], n = 120;
 
@@ -10,7 +9,7 @@ const list = () => data.filter(t => Object.entries(F).every(([id, k]) => !$("#" 
 function draw() {
   const L = list();
   $("#count").textContent = L.length === data.length ? `Showing all ${data.length} Gachis.` : `${L.length} of ${data.length} Gachis match.`;
-  $("#grid").innerHTML = L.slice(0, n).map(t => `<button type="button" data-id="${t.id}" aria-label="Open ${esc(t.name)} in the Studio"><span class="pic" style="${sp(t)}"></span>` +
+  $("#grid").innerHTML = L.slice(0, n).map(t => `<button type="button" data-id="${t.id}" aria-label="Open ${esc(t.name)} in the Studio"><img class="pic" src="t/${t.id}.webp" width="384" height="384" loading="lazy" decoding="async" alt="">` +
     `<span class="cap"><b>${esc(t.name)}</b>${esc(t.char)}, ${esc(t.bg)}</span></button>`).join("") +
     (L.length > n ? `<button type="button" class="more" id="more">Show more Gachis</button>` : "");
 }

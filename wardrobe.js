@@ -1,5 +1,7 @@
 // GACHI API: packs (quote -> pay SOL + memo -> verify -> roll), wallet-bound closets, free signed equip -> 1024 art + MP4 loop -> Core asset update.
-// Env: SOLANA_RPC, TREASURY, FEE_SOL, COLLECTION, UPDATE_SECRET (update authority or Update Delegate key), PUBLIC_URL, DATA_DIR
+// Instant market: any piece can be bought from the house (value + fee) or sold back instantly (value - fee), paid from a capped hot wallet.
+// Env: SOLANA_RPC, TREASURY, COLLECTION, UPDATE_SECRET (update authority or Update Delegate key), PUBLIC_URL, DATA_DIR,
+//      PAYOUT_SECRET (hot wallet that pays sells; keep it topped up with a small float only), SELL_WALLET_DAILY_SOL, SELL_DAILY_SOL, PAYOUT_RESERVE_SOL
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
@@ -10,7 +12,6 @@ const W3 = require("@solana/web3.js");
 
 const ENV = process.env;
 const RPC = ENV.SOLANA_RPC || "https://api.devnet.solana.com";
-const FEE = Number(ENV.FEE_SOL || "0.02");
 const DATA = ENV.DATA_DIR || path.join(__dirname, "data");
 const PUB = (ENV.PUBLIC_URL || "").replace(/\/$/, "");
 const WDIR = path.join(__dirname, "public", "w");
@@ -34,8 +35,26 @@ const charName = c => `${M.chars[c].name} #${M.chars[c].num}`;
 let ITEMS = null;
 const loadItems = () => { ITEMS = JSON.parse(fs.readFileSync(path.join(WDIR, "items.json"))); ITEMS.byId = new Map(ITEMS.items.map(i => [i.id, i])); };
 const closetFile = w => path.join(DATA, "closets", w.replace(/[^A-Za-z0-9]/g, "") + ".json");
-function closet(w) { try { return JSON.parse(fs.readFileSync(closetFile(w))); } catch { return { items: [], pulls: [] }; } }
-function saveCloset(w, c) { fs.mkdirSync(path.join(DATA, "closets"), { recursive: true }); fs.writeFileSync(closetFile(w), JSON.stringify(c)); }
+// a closet holds a count per piece (inv); items = the pieces with at least one copy
+function closet(w) {
+  let c; try { c = JSON.parse(fs.readFileSync(closetFile(w))); } catch { c = { items: [], pulls: [] }; }
+  if (!c.inv) { c.inv = {}; for (const id of c.items || []) c.inv[id] = 1; }
+  c.trades = c.trades || []; c.pulls = c.pulls || []; return c;
+}
+function saveCloset(w, c) {
+  for (const k of Object.keys(c.inv)) if (!(c.inv[k] > 0)) delete c.inv[k];
+  c.items = Object.keys(c.inv);
+  fs.mkdirSync(path.join(DATA, "closets"), { recursive: true });
+  const f = closetFile(w); fs.writeFileSync(f + ".tmp", JSON.stringify(c)); fs.renameSync(f + ".tmp", f);
+}
+
+// ---------------------------------------------------------------- market prices (lamports)
+const lam = sol => Math.round(sol * W3.LAMPORTS_PER_SOL);
+function prices(id) {
+  const it = ITEMS && ITEMS.byId.get(id); if (!it || !ITEMS.market) return null;
+  const v = ITEMS.market.value[it.rarity], f = ITEMS.market.fee;
+  return { value: lam(v), buy: lam(v * (1 + f)), sell: lam(v * (1 - f)) };
+}
 
 // item ids a config uses (free things excluded)
 function piecesOf(cf) {
@@ -247,8 +266,7 @@ async function chain() {
   umi = createUmi(RPC).use(mpl.mplCore());
   if (ENV.UPDATE_SECRET) {
     const s = ENV.UPDATE_SECRET.trim();
-    const bytes = s.startsWith("[") ? Uint8Array.from(JSON.parse(s)) : require("bs58").default.decode(s);
-    umi.use(U.keypairIdentity(umi.eddsa.createKeypairFromSecretKey(bytes)));
+    umi.use(U.keypairIdentity(umi.eddsa.createKeypairFromSecretKey(decodeKey(s))));
   }
   mpl.U = U;
   return { umi, mpl };
@@ -275,6 +293,87 @@ const busy = new Set();
 const nacl = require("tweetnacl");
 const bs58 = () => require("bs58").default;
 const equipNonces = new Map();
+const sellNonces = new Map();
+const MEMO_PROGRAM = "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr";
+const decodeKey = s => { s = s.trim(); return s.startsWith("[") ? Uint8Array.from(JSON.parse(s)) : bs58().decode(s); };
+const payer = ENV.PAYOUT_SECRET ? W3.Keypair.fromSecretKey(decodeKey(ENV.PAYOUT_SECRET)) : null;
+const CAP_WALLET = lam(Number(ENV.SELL_WALLET_DAILY_SOL || "0.5")), CAP_ALL = lam(Number(ENV.SELL_DAILY_SOL || "5"));
+const RESERVE = lam(Number(ENV.PAYOUT_RESERVE_SOL || "0.05"));
+
+// one closet change at a time per wallet (stops double-sells from parallel requests)
+const locks = new Map();
+function withLock(key, fn) {
+  const run = (locks.get(key) || Promise.resolve()).then(fn, fn), tail = run.catch(() => {});
+  locks.set(key, tail); tail.then(() => { if (locks.get(key) === tail) locks.delete(key); });
+  return run;
+}
+
+// append-only ledger of every pack, buy and sell; today's sell totals are rebuilt from it on boot
+const ledgerFile = path.join(DATA, "ledger.jsonl");
+const today = () => new Date().toISOString().slice(0, 10);
+const sold = { day: today(), all: 0, by: new Map() };
+try {
+  for (const line of fs.readFileSync(ledgerFile, "utf8").split("\n")) {
+    if (!line) continue; const e = JSON.parse(line);
+    if (e.kind === "sell" && new Date(e.at).toISOString().slice(0, 10) === sold.day) { sold.all += e.lamports; sold.by.set(e.wallet, (sold.by.get(e.wallet) || 0) + e.lamports); }
+  }
+} catch {}
+function ledger(e) { fs.appendFileSync(ledgerFile, JSON.stringify({ at: Date.now(), ...e }) + "\n"); }
+function soldToday(wallet) { if (sold.day !== today()) { sold.day = today(); sold.all = 0; sold.by.clear(); } return sold.by.get(wallet) || 0; }
+
+// check a SOL payment (system transfer to the treasury + our memo) against a quote
+async function verifyPayment(q, nonce, wallet, signature) {
+  const tx = await conn.getParsedTransaction(signature, { maxSupportedTransactionVersion: 0, commitment: "confirmed" });
+  if (!tx || tx.meta?.err) throw new Error("Payment not found or failed.");
+  const ix = tx.transaction.message.instructions;
+  const paid = ix.some(i => i.program === "system" && i.parsed?.type === "transfer" && i.parsed.info.source === wallet &&
+                           i.parsed.info.destination === ENV.TREASURY && Number(i.parsed.info.lamports) >= q.lamports);
+  const memo = ix.some(i => i.program === "spl-memo" && String(i.parsed) === `GACHI:${nonce}`);
+  if (!paid || !memo) throw new Error("Payment doesn't match the quote.");
+}
+function claim(signature) { used.add(signature); fs.writeFileSync(usedFile, JSON.stringify([...used])); }
+
+// pay a seller from the hot wallet. Resolves with the signature once confirmed; if confirmation is unclear,
+// waits until the blockhash expires before calling it failed, so an item is never refunded for a payout that landed.
+async function payOut(to, lamports, memo) {
+  const { blockhash, lastValidBlockHeight } = await conn.getLatestBlockhash("confirmed");
+  const tx = new W3.Transaction({ feePayer: payer.publicKey, blockhash, lastValidBlockHeight }).add(
+    W3.SystemProgram.transfer({ fromPubkey: payer.publicKey, toPubkey: new W3.PublicKey(to), lamports }),
+    new W3.TransactionInstruction({ keys: [], programId: new W3.PublicKey(MEMO_PROGRAM), data: Buffer.from(memo) }));
+  tx.sign(payer);
+  const sig = bs58().encode(tx.signature);
+  await conn.sendRawTransaction(tx.serialize());          // throws before broadcast if the transfer would fail
+  try {
+    const r = await conn.confirmTransaction({ signature: sig, blockhash, lastValidBlockHeight }, "confirmed");
+    if (r.value.err) throw Object.assign(new Error("Payout failed."), { final: true });
+    return sig;
+  } catch (e) {
+    if (e.final) throw e;
+    for (let i = 0; i < 60; i++) {
+      const st = (await conn.getSignatureStatus(sig, { searchTransactionHistory: true })).value;
+      if (st && st.err) throw new Error("Payout failed.");
+      if (st && ["confirmed", "finalized"].includes(st.confirmationStatus)) return sig;
+      if ((await conn.getBlockHeight("confirmed")) > lastValidBlockHeight) throw new Error("Payout didn't go through.");
+      await new Promise(r => setTimeout(r, 2000));
+    }
+    throw Object.assign(new Error("Payout is still confirming."), { pending: sig });
+  }
+}
+
+// pieces worn by Gachis this wallet holds (beyond their own original look)
+async function wornBy(wallet) {
+  if (!ENV.COLLECTION) return new Set();
+  const { umi, mpl } = await chain();
+  const all = await mpl.fetchAssetsByOwner(umi, mpl.U.publicKey(wallet));
+  const mine = all.filter(a => a.updateAuthority?.type === "Collection" && a.updateAuthority.address.toString() === ENV.COLLECTION);
+  const out = new Set();
+  for (const a of mine) {
+    const j = await jsonOf(a.uri); const g = j?.properties?.gachi; if (!g?.current) continue;
+    const own = new Set(g.original ? piecesOf(g.original) : []);
+    for (const id of piecesOf(g.current)) if (!own.has(id)) out.add(id);
+  }
+  return out;
+}
 
 module.exports = (app) => {
   try { loadItems(); } catch (e) { console.warn("items.json missing; packs disabled"); }
@@ -282,9 +381,10 @@ module.exports = (app) => {
   app.use("/u", express.static(path.join(DATA, "u"), { maxAge: "1d" }));
 
   app.get("/api/config", (_, res) => res.json({ enabled: !!(M && ITEMS && ENV.TREASURY && ENV.COLLECTION), rpc: RPC,
-    packs: ITEMS ? ITEMS.packs : [] }));
+    packs: ITEMS ? ITEMS.packs : [],
+    market: ITEMS && ITEMS.market ? { ...ITEMS.market, buy: !!ENV.TREASURY, sell: !!(payer && ENV.TREASURY) } : null }));
 
-  app.get("/api/closet", (req, res) => { const c = closet(String(req.query.wallet || "")); res.json({ items: c.items, pulls: c.pulls.slice(-20) }); });
+  app.get("/api/closet", (req, res) => { const c = closet(String(req.query.wallet || "")); res.json({ items: c.items, inv: c.inv, pulls: c.pulls.slice(-20) }); });
 
   app.post("/api/pack/quote", (req, res) => {
     try {
@@ -305,20 +405,102 @@ module.exports = (app) => {
       if (!q || q.kind !== "pack" || q.exp < Date.now() || q.wallet !== wallet) throw new Error("Quote expired. Please try again.");
       if (used.has(signature) || busy.has(signature)) throw new Error("That payment was already used.");
       busy.add(signature);
-      const tx = await conn.getParsedTransaction(signature, { maxSupportedTransactionVersion: 0, commitment: "confirmed" });
-      if (!tx || tx.meta?.err) throw new Error("Payment not found or failed.");
-      const ix = tx.transaction.message.instructions;
-      const paid = ix.some(i => i.program === "system" && i.parsed?.type === "transfer" && i.parsed.info.source === wallet &&
-                               i.parsed.info.destination === ENV.TREASURY && Number(i.parsed.info.lamports) >= q.lamports);
-      const memo = ix.some(i => i.program === "spl-memo" && String(i.parsed) === `GACHI:${nonce}`);
-      if (!paid || !memo) throw new Error("Payment doesn't match the quote.");
-      used.add(signature); fs.writeFileSync(usedFile, JSON.stringify([...used])); quotes.delete(nonce);
-      const c = closet(wallet), owned = new Set(c.items);
-      const pulled = rollPack(ITEMS.packs.find(p => p.key === q.pack), owned);
-      c.items = [...owned]; c.pulls.push({ at: Date.now(), pack: q.pack, sig: signature, items: pulled.map(p => p.id) }); saveCloset(wallet, c);
+      await verifyPayment(q, nonce, wallet, signature);
+      claim(signature); quotes.delete(nonce);
+      const pulled = await withLock(wallet, () => {
+        const c = closet(wallet);
+        const got = rollPack(ITEMS.packs.find(p => p.key === q.pack), new Set(c.items));
+        for (const g of got) c.inv[g.id] = (c.inv[g.id] || 0) + 1;
+        c.pulls.push({ at: Date.now(), pack: q.pack, sig: signature, items: got.map(p => p.id) }); saveCloset(wallet, c);
+        return got.map(g => ({ ...g, count: c.inv[g.id] }));
+      });
+      ledger({ kind: "pack", wallet, pack: q.pack, lamports: q.lamports, sig: signature, items: pulled.map(p => p.id) });
       res.json({ items: pulled });
     } catch (e) { res.status(400).json({ error: e.message }); }
     finally { busy.delete(signature); }
+  });
+
+  // ---------------------------------------------------------------- instant market
+  app.post("/api/shop/quote", (req, res) => {
+    try {
+      if (!ENV.TREASURY || !ITEMS?.market) throw new Error("The shop isn't open yet.");
+      const wallet = String(req.body.wallet); new W3.PublicKey(wallet);
+      const item = String(req.body.item), pr = prices(item); if (!pr) throw new Error("Unknown piece.");
+      const nonce = crypto.randomBytes(9).toString("base64url");
+      quotes.set(nonce, { kind: "buy", item, wallet, lamports: pr.buy, exp: Date.now() + 15 * 60e3 });
+      res.json({ nonce, lamports: pr.buy, treasury: ENV.TREASURY, memo: `GACHI:${nonce}` });
+    } catch (e) { res.status(400).json({ error: e.message }); }
+  });
+
+  app.post("/api/shop/buy", async (req, res) => {
+    const { wallet, signature, nonce } = req.body || {};
+    const q = quotes.get(nonce);
+    try {
+      if (!q || q.kind !== "buy" || q.exp < Date.now() || q.wallet !== wallet) throw new Error("Quote expired. Please try again.");
+      if (used.has(signature) || busy.has(signature)) throw new Error("That payment was already used.");
+      busy.add(signature);
+      await verifyPayment(q, nonce, wallet, signature);
+      claim(signature); quotes.delete(nonce);
+      const count = await withLock(wallet, () => {
+        const c = closet(wallet); c.inv[q.item] = (c.inv[q.item] || 0) + 1;
+        c.trades.push({ at: Date.now(), kind: "buy", item: q.item, lamports: q.lamports, sig: signature }); saveCloset(wallet, c);
+        return c.inv[q.item];
+      });
+      ledger({ kind: "buy", wallet, item: q.item, lamports: q.lamports, sig: signature });
+      res.json({ item: q.item, count });
+    } catch (e) { res.status(400).json({ error: e.message }); }
+    finally { busy.delete(signature); }
+  });
+
+  app.get("/api/sell/nonce", (req, res) => {
+    try {
+      if (!payer || !ITEMS?.market) throw new Error("Instant sell isn't open yet.");
+      const wallet = String(req.query.wallet); new W3.PublicKey(wallet);
+      const item = String(req.query.item), pr = prices(item); if (!pr) throw new Error("Unknown piece.");
+      if (!(closet(wallet).inv[item] > 0)) throw new Error("That piece isn't in your closet.");
+      const nonce = crypto.randomBytes(12).toString("base64url");
+      const message = `GACHI: sell 1 ${item} for ${pr.sell} lamports (${nonce})`;
+      sellNonces.set(nonce, { wallet, item, lamports: pr.sell, message, exp: Date.now() + 5 * 60e3 });
+      res.json({ nonce, message, lamports: pr.sell });
+    } catch (e) { res.status(400).json({ error: e.message }); }
+  });
+
+  app.post("/api/sell", async (req, res) => {
+    const { wallet, nonce, signature } = req.body || {};
+    const n = sellNonces.get(nonce);
+    try {
+      if (!payer) throw new Error("Instant sell isn't open yet.");
+      if (!n || n.exp < Date.now() || n.wallet !== wallet) throw new Error("Request expired. Please try again.");
+      sellNonces.delete(nonce);
+      if (!nacl.sign.detached.verify(new TextEncoder().encode(n.message), Uint8Array.from(Buffer.from(String(signature), "base64")), bs58().decode(wallet))) throw new Error("Signature check failed.");
+      const out = await withLock(wallet, async () => {
+        const c = closet(wallet), have = c.inv[n.item] || 0;
+        if (have < 1) throw new Error("That piece isn't in your closet.");
+        if (have === 1) {
+          let worn; try { worn = await wornBy(wallet); } catch { throw new Error("Couldn't check your Gachis. Please try again."); }
+          if (worn.has(n.item)) throw new Error("One of your Gachis is wearing your only copy. Restyle it first, then sell.");
+        }
+        if (soldToday(wallet) + n.lamports > CAP_WALLET) throw new Error("You've hit today's instant-sell limit for this wallet.");
+        if (sold.all + n.lamports > CAP_ALL) throw new Error("Instant sell is paused until tomorrow (daily limit reached).");
+        let float; try { float = await conn.getBalance(payer.publicKey, "confirmed"); } catch { throw new Error("Instant sell can't reach Solana right now. Try again soon."); }
+        if (float < n.lamports + RESERVE) throw new Error("Instant sell is paused while the house tops up. Try again soon.");
+        c.inv[n.item] = have - 1; saveCloset(wallet, c);         // take the piece first, so it can't be sold twice
+        try {
+          const sig = await payOut(wallet, n.lamports, `GACHI-SELL:${nonce}`);
+          sold.all += n.lamports; sold.by.set(wallet, soldToday(wallet) + n.lamports);
+          const c2 = closet(wallet); c2.trades.push({ at: Date.now(), kind: "sell", item: n.item, lamports: n.lamports, sig }); saveCloset(wallet, c2);
+          ledger({ kind: "sell", wallet, item: n.item, lamports: n.lamports, sig });
+          return { sig, count: c2.inv[n.item] || 0 };
+        } catch (e) {
+          if (e.pending) { ledger({ kind: "sell-pending", wallet, item: n.item, lamports: n.lamports, sig: e.pending });
+            sold.all += n.lamports; sold.by.set(wallet, soldToday(wallet) + n.lamports);
+            return { sig: e.pending, pending: true, count: closet(wallet).inv[n.item] || 0 }; }
+          const c3 = closet(wallet); c3.inv[n.item] = (c3.inv[n.item] || 0) + 1; saveCloset(wallet, c3);   // payout never landed: give it back
+          throw e;
+        }
+      });
+      res.json({ ok: true, item: n.item, lamports: n.lamports, ...out });
+    } catch (e) { res.status(400).json({ error: e.message }); }
   });
 
   app.get("/api/equip/nonce", (req, res) => {
