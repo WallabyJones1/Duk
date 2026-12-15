@@ -52,7 +52,7 @@ and traits on-chain. A progressive jackpot, fed by 5% of every payment, can hit 
 | `GACHI_SUPPLY` / `GACHI_RESERVED_FIRST` | Total Gachis (500) / how many of the first indices stay with the team (0). |
 | `GACHI_SPARK_SOL`, `GACHI_SPARK_NFT_PCT`, `GACHI_SPARK_REFUND_PCT` (and `DROP_`, `MEGA_`) | Override a tier's price and odds. |
 | `GACHI_FREE_FEE_SOL`, `GACHI_FREE_NFT_PCT`, `GACHI_FREE_REFUND_PCT` | Free community pack fee and odds (0.01 SOL, 2%, 10%). `GACHI_FREE_SELLABLE=1` lets their pieces be sold. |
-| `JACKPOT_SECRET` | Key of the jackpot wallet (holds the pot). Seed it by sending SOL to its address. Off until set. |
+| `JACKPOT_SECRET` or `JACKPOT=1` | Key of the jackpot wallet (holds the pot), or let the server make one on its volume (`DATA_DIR/jackpot-key.json`; back it up). Its address is in `GET /api/jackpot`: seed the pot by sending SOL there. Off until set. |
 | `JACKPOT_PCT` / `JACKPOT_ODDS_PER_SOL` / `JACKPOT_WIN_SHARE` / `JACKPOT_MIN_SOL` | 5% of payments / 0.01 chance per SOL of pack price / winner takes 90% / pot must be at least 0.1 SOL. |
 
 ## Devnet test

@@ -475,7 +475,15 @@ const num = (v, d) => v === undefined || v === "" ? d : Number(v);
 // the pot and the rest seeds the next one. The pot is the jackpot wallet's live balance (seed it by sending SOL there).
 const JP = { pct: num(ENV.JACKPOT_PCT, 5), perSol: num(ENV.JACKPOT_ODDS_PER_SOL, 0.01), share: num(ENV.JACKPOT_WIN_SHARE, 90),
              min: lam(num(ENV.JACKPOT_MIN_SOL, 0.1)), keep: lam(0.002) };
-const jpKey = ENV.JACKPOT_SECRET ? W3.Keypair.fromSecretKey(decodeKey(ENV.JACKPOT_SECRET)) : null;
+// JACKPOT_SECRET, or JACKPOT=1 to keep a key the server makes on its volume (DATA_DIR/jackpot-key.json, back it up)
+const jpKey = (() => {
+  if (ENV.JACKPOT_SECRET) return W3.Keypair.fromSecretKey(decodeKey(ENV.JACKPOT_SECRET));
+  if (ENV.JACKPOT !== "1") return null;
+  const f = path.join(DATA, "jackpot-key.json");
+  try { return W3.Keypair.fromSecretKey(Uint8Array.from(JSON.parse(fs.readFileSync(f)))); } catch {}
+  const k = W3.Keypair.generate(); fs.mkdirSync(DATA, { recursive: true }); fs.writeFileSync(f, JSON.stringify([...k.secretKey]), { mode: 0o600 });
+  console.log("jackpot wallet created:", k.publicKey.toString()); return k;
+})();
 const JACKPOT = { on: !!jpKey, address: jpKey ? jpKey.publicKey.toString() : null, cache: { at: 0, lamports: 0 }, last: null };
 const jpFile = path.join(DATA, "jackpot.json");
 try { JACKPOT.last = JSON.parse(fs.readFileSync(jpFile)).last || null; } catch {}
