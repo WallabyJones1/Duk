@@ -12,7 +12,8 @@ const TINTS = {"Original": null, "Hot Pink": "#ff2f92", "Ice Cyan": "#2fd8ff", "
 const MOTIONS = [
   {key: "still", label: "Still"}, {key: "blink", label: "Blink"}, {key: "Wink", label: "Wink"}, {key: "Grin", label: "Smile"},
   {key: "Happy", label: "Laugh"}, {key: "Smug", label: "Smug"}, {key: "Side-Eye", label: "Side-eye"}, {key: "Shocked", label: "Shocked"},
-  {key: "Angry", label: "Angry"}, {key: "Sad", label: "Sad"}, {key: "Sleepy", label: "Sleepy"}];
+  {key: "Angry", label: "Angry"}, {key: "Sad", label: "Sad"}, {key: "Sleepy", label: "Sleepy"}, {key: "Shifty", label: "Shifty"}];
+const WAVE = { period: 12, amp: 13 };          // the Wave pose: forearm swings ±13° about the elbow, once a second
 const EXPR_LABEL = {"Neutral": "Neutral", "Happy": "Laugh", "Grin": "Smile", "Wink": "Wink", "Angry": "Angry", "Sad": "Sad",
                     "Shocked": "Shocked", "Sleepy": "Sleepy", "Side-Eye": "Side-eye", "Smug": "Smug"};
 
@@ -27,12 +28,13 @@ function piecesOf(cf) {
   if (cf.tint && cf.tint !== "Original") ids.push(`tint:${cf.tint}`);
   if (cf.expr !== "Neutral") ids.push(`expr:${cf.expr}`);
   if (!["still", "blink"].includes(cf.motion)) ids.push(`motion:${cf.motion}`);
+  if (cf.pose && cf.pose !== "Idle") ids.push(`pose:${cf.pose}`);
   if (cf.fx !== "None") ids.push(`fx:${cf.fx}`);
   return ids;
 }
 // in preview mode (no Gachi loaded) the current Gachi's own pieces count as owned
 const owns = id => (window.gachiCloset && window.gachiCloset.has(id)) ||
-  piecesOf(baseline || { ...defaultsFor(S.base), expr: "Neutral", motion: "still", bg: "", fx: "None" }).includes(id);
+  piecesOf(baseline || { ...defaultsFor(S.base), expr: "Neutral", motion: "still", pose: "Idle", bg: "", fx: "None" }).includes(id);
 const rarityOf = id => { const it = IT && IT.byId.get(id); return it ? IT.rarities.indexOf(it.rarity) : -1; };
 const imgs = new Map();
 const img = src => {
@@ -45,7 +47,7 @@ const off = (c, n) => M.chars[c] && M.chars[c][HI ? "full" : "layers"][n];
 
 // ---------------------------------------------------------------- state
 const S = { base: null, expr: "Neutral", eyes: null, outfit: null, hair: null, mask: null, headgear: null, tint: "Original",
-            bg: null, fx: "None", motion: "blink" };
+            bg: null, fx: "None", motion: "blink", pose: "Idle" };
 let original = null;                          // the Kid as minted (for the price summary)
 const listeners = [];
 const set = (k, v) => { S[k] = v; for (const f of listeners) f(); };
@@ -55,8 +57,26 @@ function defaultsFor(c) {
   return { base: c, eyes: c, outfit: c, hair: has("hair") ? c : null, mask: has("mask") ? c : null, headgear: has("headgear") ? c : null, tint: "Original" };
 }
 
+// ---------------------------------------------------------------- poses
+// A pose swaps the outfit for its posed version, erases the Idle forearm from the skin, and draws the posed
+// forearms (bare skin, sleeve, skin over sleeve) on top of the whole head. Only when both the outfit and the Kid have it.
+function poseOf(cf) {
+  if (!cf.pose || cf.pose === "Idle" || !M.poses) return null;
+  const p = M.poses.find(x => x.key === cf.pose);
+  if (!p || !M.chars[cf.outfit].layers[`pose_${p.key}_outfit`] || !M.chars[cf.base].layers[`pose_${p.key}_fs`]) return null;
+  return p;
+}
+async function eraseImg(side) {
+  const o = M.poseErase && M.poseErase[side] && M.poseErase[side][HI ? "full" : "layers"]; if (!o) return null;
+  const i = await img(`w/${RES}/_pose/erase_${side}.webp`); return i && { i, x: o[0], y: o[1], erase: true };
+}
+// the face layers keep only the head: arms and hands come from the bare body under the outfit
+async function headClip() { const i = M.headMask && await img(`w/${RES}/_pose/headmask.webp`); return i && { i, x: 0, y: 0, clip: true }; }
+
 // ---------------------------------------------------------------- drawing
-const cv = document.createElement("canvas"); cv.width = cv.height = W;     // composed character
+const cv = document.createElement("canvas"); cv.width = cv.height = W;     // composed character (all but the posed forearms)
+const cvF = document.createElement("canvas"); cvF.width = cvF.height = W;  // the posed forearms (unrotated)
+const silF = document.createElement("canvas"); silF.width = silF.height = W;
 const sil = document.createElement("canvas"); sil.width = sil.height = W;  // outline + shadow (cached per parts)
 const tmp = document.createElement("canvas"); tmp.width = tmp.height = W;
 const tintCache = new Map();
@@ -97,6 +117,8 @@ async function face(kind, c, expr, w) {
 function drawLayers(g, ls) {
   for (const l of ls) {
     if (!l) continue;
+    if (l.erase) { g.save(); g.globalCompositeOperation = "destination-out"; g.drawImage(l.i, l.x, l.y); g.restore(); continue; }
+    if (l.clip) { g.save(); g.globalCompositeOperation = "destination-in"; g.drawImage(l.i, l.x, l.y, W, W); g.restore(); continue; }
     if (l.patch) {
       // replace the patch area of what's under it on this sub-layer
       g.save(); g.beginPath(); g.rect(l.x, l.y, l.i.width, l.i.height); g.clip(); g.clearRect(l.x, l.y, l.i.width, l.i.height);
@@ -109,23 +131,45 @@ const sub = document.createElement("canvas"); sub.width = sub.height = W;
 async function composeChar(fr) {
   const g = cv.getContext("2d"); g.clearRect(0, 0, W, W);
   const s = sub.getContext("2d");
-  const parts = [];
-  parts.push([await layerImg(S.outfit, "outfit")]);
-  parts.push(await face("skin", S.base, fr.e, fr.w));
+  const parts = [], pose = poseOf(S), bare = !!(M.headMask && off(S.base, "skin_body"));
+  // order: bare body (whole skin, posed arms) < outfit < face < eyes, hair, mask, headgear < posed forearms
+  if (bare) {
+    const body = [await layerImg(S.base, "skin_body")];
+    if (pose) { for (const sd of pose.sides) body.push(await eraseImg("arm" + sd)); body.push(await layerImg(S.base, `pose_${pose.key}_ua`)); }
+    parts.push(body);
+  }
+  parts.push([await layerImg(S.outfit, pose ? `pose_${pose.key}_outfit` : "outfit")]);
+  const skin = await face("skin", S.base, fr.e, fr.w);
+  if (bare) skin.push(await headClip());
+  else if (pose) for (const sd of pose.sides) skin.push(await eraseImg(sd));
+  parts.push(skin);
   parts.push(await face("eyes", S.eyes, fr.e, fr.w));
   if (S.hair && !S.headgear) parts.push([await layerImg(S.hair, "hair")]);
   if (S.mask) parts.push([await layerImg(S.mask, "mask")]);
   if (S.headgear) parts.push([S.tint !== "Original" && M.chars[S.headgear].cls === "bala" ? await tinted(S.headgear, TINTS[S.tint]) : await layerImg(S.headgear, "headgear")]);
   for (const ls of parts) { s.clearRect(0, 0, W, W); drawLayers(s, ls); g.drawImage(sub, 0, 0); }
+  const f = cvF.getContext("2d"); f.clearRect(0, 0, W, W);
+  if (pose) drawLayers(f, [await layerImg(S.base, `pose_${pose.key}_fsu`), await layerImg(S.outfit, `pose_${pose.key}_fo`),
+                          await layerImg(S.base, `pose_${pose.key}_fs`)]);
+  return pose;
+}
+// draw a canvas rotated by deg about the pose pivot (1024 space)
+function drawRot(g, c, pose, deg) {
+  if (!deg) { g.drawImage(c, 0, 0); return; }
+  const px = pose.pivot[0] * K / 2, py = pose.pivot[1] * K / 2;
+  g.save(); g.translate(px, py); g.rotate(deg * Math.PI / 180); g.translate(-px, -py); g.drawImage(c, 0, 0); g.restore();
 }
 
 let silKey = "";
 function outline() {
-  const k = [S.base, S.outfit, S.hair, S.mask, S.headgear].join("|");
+  const k = [S.base, S.outfit, S.hair, S.mask, S.headgear, S.pose].join("|");
   if (k === silKey) return; silKey = k;
-  const t = tmp.getContext("2d"); t.clearRect(0, 0, W, W); t.drawImage(cv, 0, 0);
+  ring(cv, sil); ring(cvF, silF);
+}
+function ring(src, dst) {
+  const t = tmp.getContext("2d"); t.clearRect(0, 0, W, W); t.drawImage(src, 0, 0);
   t.globalCompositeOperation = "source-in"; t.fillStyle = "#fff"; t.fillRect(0, 0, W, W); t.globalCompositeOperation = "source-over";
-  const o = sil.getContext("2d"); o.clearRect(0, 0, W, W);
+  const o = dst.getContext("2d"); o.clearRect(0, 0, W, W);
   // soft drop shadow
   o.save(); o.filter = `blur(${7 * K}px)`; o.globalAlpha = .35;
   for (let a = 0; a < 16; a++) o.drawImage(tmp, (7 + Math.cos(a / 16 * 6.283) * 5) * K, (5 + Math.sin(a / 16 * 6.283) * 5) * K);
@@ -153,7 +197,7 @@ function glitch(g, seed) {
 }
 
 async function render(target, fr) {
-  await composeChar(fr); outline();
+  const pose = await composeChar(fr); outline();
   const bgc = document.getElementById("bgc");
   const fx = SC.fx.find(f => f.name === S.fx) || {};
   if (bgc) {
@@ -162,13 +206,24 @@ async function render(target, fr) {
     if (fx.behind) { const i = await img(`w/${RES}/_fx/${fx.key}_behind.webp`); if (i) b.drawImage(i, 0, 0, W, W); }
   }
   const g = target.getContext("2d"); g.clearRect(0, 0, W, W);
-  g.drawImage(sil, 0, 0); g.drawImage(cv, 0, 0);
+  g.drawImage(sil, 0, 0);
+  if (pose) drawRot(g, silF, pose, fr.a || 0);
+  g.drawImage(cv, 0, 0);
+  if (pose) drawRot(g, cvF, pose, fr.a || 0);
   if (fx.front) { const i = await img(`w/${RES}/_fx/${fx.key}_front.webp`); if (i) g.drawImage(i, 0, 0, W, W); }
   if (fx.post) glitch(g, 1234 + (fr.t | 0));
 }
 
 // ---------------------------------------------------------------- motion timeline (12 fps)
 function timeline() {
+  const seq = faceTimeline(), pose = poseOf(S);
+  if (!pose || pose.anim !== "wave") return seq;
+  // the wave loops once a second: stretch the face loop to whole seconds (at least two), then add the swing
+  const n = Math.max(2 * WAVE.period, Math.ceil(seq.length / WAVE.period) * WAVE.period), out = [];
+  for (let i = 0; i < n; i++) out.push({ ...seq[Math.min(i, seq.length - 1)], a: WAVE.amp * Math.sin(2 * Math.PI * i / WAVE.period) });
+  return out;
+}
+function faceTimeline() {
   const rest = S.expr, seq = [];
   const hold = (e, w, n) => { for (let i = 0; i < n; i++) seq.push({ e, w }); };
   const ramp = (e, ws) => ws.forEach(w => seq.push({ e, w }));
@@ -180,6 +235,13 @@ function timeline() {
     hold("Neutral", 0, 30); ramp("Blink", [50, 100, 50]); hold("Neutral", 0, 18); ramp("Blink", [50, 100, 50]); return seq;
   }
   const X = S.motion;
+  if (X === "Shifty") {
+    // eyes dart one way, back, then the other way
+    hold(rest, restW, 10); if (rest !== "Neutral") ramp(rest, [75, 50, 25]);
+    for (const e of ["Side-Eye", "Side-Eye-R"]) { ramp(e, [50, 100]); hold(e, 100, 9); ramp(e, [50]); hold("Neutral", 0, 2); }
+    if (rest !== "Neutral") ramp(rest, [25, 50, 75]);
+    return seq;
+  }
   hold(rest, restW, 14);
   if (rest !== "Neutral") ramp(rest, [75, 50, 25]);
   if (X !== rest) { ramp(X, [25, 50, 75]); hold(X, 100, 18); ramp(X, [75, 50, 25]); }
@@ -206,7 +268,7 @@ setInterval(async () => {
 
 const PIECES = [
   { k: "base", label: "Gachi" }, { k: "outfit", label: "Outfit" }, { k: "eyes", label: "Eyes" }, { k: "hair", label: "Hair" },
-  { k: "headgear", label: "Headgear" }, { k: "mask", label: "Mask" }, { k: "expr", label: "Face" }, { k: "motion", label: "Motion" },
+  { k: "headgear", label: "Headgear" }, { k: "mask", label: "Mask" }, { k: "expr", label: "Face" }, { k: "pose", label: "Pose" }, { k: "motion", label: "Motion" },
   { k: "bg", label: "Background" }, { k: "fx", label: "Effect" }];
 let tab = "outfit";
 
@@ -223,16 +285,18 @@ function chip(key, val, label, thumb, on, extra = "") {
 function options() {
   const C = Object.values(M.chars), people = C.filter(c => c.cls !== "outfit");   // "outfit" entries are wearables only (the GACHI Puffer)
   const nm = c => c.label || `${c.name} #${c.num}`;
+  const tn = (c, k) => (c.names && c.names[k]) || nm(c);          // a trait's own name
   const none = (k) => chip(k, "", "None", "", !S[k]);
   switch (tab) {
     case "base": return people.map(c => chip("base", c.id, nm(c), Lp(c.id, "thumb"), S.base === c.id)).join("");
-    case "outfit": return C.map(c => chip("outfit", c.id, nm(c), Lp(c.id, "outfit"), S.outfit === c.id)).join("");
-    case "eyes": return people.filter(c => c.cls !== "helmet").map(c => chip("eyes", c.id, nm(c), Lp(c.id, "eyes_Neutral"), S.eyes === c.id, ";background-size:250%")).join("");
-    case "hair": return none("hair") + C.filter(c => c.layers.hair).map(c => chip("hair", c.id, nm(c), Lp(c.id, "hair"), S.hair === c.id)).join("");
-    case "mask": return none("mask") + C.filter(c => c.layers.mask).map(c => chip("mask", c.id, nm(c), Lp(c.id, "mask"), S.mask === c.id)).join("");
-    case "headgear": return none("headgear") + C.filter(c => c.layers.headgear).map(c => chip("headgear", c.id, nm(c), Lp(c.id, "headgear"), S.headgear === c.id)).join("");
+    case "outfit": return C.map(c => chip("outfit", c.id, tn(c, "outfit"), Lp(c.id, "outfit"), S.outfit === c.id)).join("");
+    case "eyes": return people.filter(c => c.cls !== "helmet").map(c => chip("eyes", c.id, tn(c, "eyes"), Lp(c.id, "eyes_Neutral"), S.eyes === c.id, ";background-size:250%")).join("");
+    case "hair": return none("hair") + C.filter(c => c.layers.hair).map(c => chip("hair", c.id, tn(c, "hair"), Lp(c.id, "hair"), S.hair === c.id)).join("");
+    case "mask": return none("mask") + C.filter(c => c.layers.mask).map(c => chip("mask", c.id, tn(c, "mask"), Lp(c.id, "mask"), S.mask === c.id)).join("");
+    case "headgear": return none("headgear") + C.filter(c => c.layers.headgear).map(c => chip("headgear", c.id, tn(c, "headgear"), Lp(c.id, "headgear"), S.headgear === c.id)).join("");
     case "expr": return M.exprs.map(e => chip("expr", e, EXPR_LABEL[e], null, S.expr === e)).join("");
     case "motion": return MOTIONS.map(m => chip("motion", m.key, m.label, null, S.motion === m.key)).join("");
+    case "pose": return (M.poses || []).map(p => chip("pose", p.key, p.label, `w/p/_pose/${p.key}.webp`, (S.pose || "Idle") === p.key, ";background-size:cover")).join("");
     case "bg": return SC.backgrounds.map(b => chip("bg", b.key, b.name, `w/p/_bg/${b.key}.webp`, S.bg === b.key, ";background-size:cover")).join("");
     case "fx": return SC.fx.map(f => chip("fx", f.name, f.name, null, S.fx === f.name)).join("");
   }
@@ -240,15 +304,17 @@ function options() {
 
 function credit(k) {
   const nm = c => c ? (M.chars[c].label || `${M.chars[c].name} #${M.chars[c].num}`) : "None";
+  const tn = (c, t) => c ? ((M.chars[c].names && M.chars[c].names[t]) || nm(c)) : "None";
   switch (k) {
     case "base": return nm(S.base);
-    case "outfit": return nm(S.outfit);
-    case "eyes": return nm(S.eyes);
-    case "hair": return S.headgear && S.hair ? "Under the headgear" : nm(S.hair);
-    case "headgear": return S.headgear ? nm(S.headgear) + (M.chars[S.headgear].cls === "bala" ? `, ${S.tint === "Original" ? "original" : S.tint.toLowerCase()} balaclava` : " helmet") : "None";
-    case "mask": return nm(S.mask);
+    case "outfit": return tn(S.outfit, "outfit");
+    case "eyes": return tn(S.eyes, "eyes");
+    case "hair": return S.headgear && S.hair ? "Under the headgear" : tn(S.hair, "hair");
+    case "headgear": return S.headgear ? tn(S.headgear, "headgear") + (M.chars[S.headgear].cls === "bala" ? `, ${S.tint === "Original" ? "original colour" : S.tint.toLowerCase()}` : "") : "None";
+    case "mask": return tn(S.mask, "mask");
     case "expr": return EXPR_LABEL[S.expr];
     case "motion": return (MOTIONS.find(m => m.key === S.motion) || {}).label;
+    case "pose": return ((M.poses || []).find(p => p.key === (S.pose || "Idle")) || {}).label || "Idle";
     case "bg": return (SC.backgrounds.find(b => b.key === S.bg) || {}).name;
     case "fx": return S.fx;
   }
@@ -258,7 +324,7 @@ function locked() { return piecesOf(S).filter(id => rarityOf(id) >= 0 && !owns(i
 
 function changes() {
   if (!original) return [];
-  const names = { base: "Kid", outfit: "Outfit", eyes: "Eyes", hair: "Hair", mask: "Mask", headgear: "Headgear", tint: "Colour", expr: "Face", motion: "Motion", bg: "Background", fx: "Effect" };
+  const names = { base: "Kid", outfit: "Outfit", eyes: "Eyes", hair: "Hair", mask: "Mask", headgear: "Headgear", tint: "Colour", expr: "Face", pose: "Pose", motion: "Motion", bg: "Background", fx: "Effect" };
   return Object.keys(names).filter(k => (original[k] || null) !== (S[k] || null)).map(k => names[k]);
 }
 
@@ -266,7 +332,7 @@ function ui() {
   $("#tabs").innerHTML = PIECES.filter(p => p.k !== "base" || !baseline).map(p => `<button type="button" class="${tab === p.k ? "open" : ""}" data-tab="${p.k}" aria-pressed="${tab === p.k}" title="${esc(credit(p.k))}">${p.label}</button>`).join("");
   const label = PIECES.find(p => p.k === tab).label;
   const T = { base: "Pick a Gachi", outfit: "Pick an outfit", eyes: "Pick eyes", hair: "Pick a hairstyle", headgear: "Pick headgear", mask: "Pick a mask",
-              expr: "Pick a face", motion: "Pick a motion", bg: "Pick a background", fx: "Pick an effect" };
+              expr: "Pick a face", pose: "Pick a pose", motion: "Pick a motion", bg: "Pick a background", fx: "Pick an effect" };
   $("#railTitle").textContent = T[tab] || label;
   $("#opts").innerHTML = options();
   const tints = $("#tints");
@@ -277,6 +343,7 @@ function ui() {
   } else tints.hidden = true;
   const notes = [];
   if (S.headgear && M.chars[S.headgear].cls === "helmet") notes.push("A full helmet hides the face, so Face and Motion won't show.");
+  if (S.pose && S.pose !== "Idle" && !poseOf(S)) notes.push("This outfit can't do that pose yet, so it shows as Idle.");
   $("#note").textContent = notes.join(" ");
   const ch = changes(), lk = locked();
   $("#changes").textContent = lk.length ? `Wearing ${lk.length} locked piece${lk.length > 1 ? "s" : ""}. Pull packs to unlock them.` : ch.length ? "Looking good. Everything here is in your closet." : "Pick a piece, then tap anything to try it on.";
@@ -301,7 +368,7 @@ function randomise() {
   Object.assign(S, { base, eyes: pick(C.filter(c => M.chars[c].cls !== "helmet")), outfit: pick(all),
     hair: Math.random() < .8 ? pick(withL("hair")) : null, mask: Math.random() < .2 ? pick(withL("mask")) : null,
     headgear: Math.random() < .25 ? pick(withL("headgear")) : null, tint: "Original",
-    expr: pick(M.exprs), motion: pick(MOTIONS).key, bg: pick(SC.backgrounds).key, fx: Math.random() < .5 ? "None" : pick(SC.fx).name });
+    expr: pick(M.exprs), motion: pick(MOTIONS).key, pose: Math.random() < .5 ? "Idle" : pick(M.poses || [{ key: "Idle" }]).key, bg: pick(SC.backgrounds).key, fx: Math.random() < .5 ? "None" : pick(SC.fx).name });
   if (S.headgear && M.chars[S.headgear].cls === "bala") S.tint = pick(Object.keys(TINTS));
   for (const f of listeners) f();
 }
@@ -319,7 +386,7 @@ async function boot() {
 
 window.dukStudio = {
   state: S, get manifest() { return M; }, get items() { return IT; },
-  load(cfg, orig) { Object.assign(S, cfg); original = { ...S }; baseline = orig || null; if (baseline && tab === "base") tab = "outfit"; for (const f of listeners) f(); },
+  load(cfg, orig) { Object.assign(S, { pose: "Idle" }, cfg); original = { ...S }; baseline = orig || null; if (baseline && tab === "base") tab = "outfit"; for (const f of listeners) f(); },
   refresh() { for (const f of listeners) f(); }, locked, piecesOf,
   tryOn(ids) {
     for (const id of ids) { const [k, ...r] = id.split(":"); const v = r.join(":");

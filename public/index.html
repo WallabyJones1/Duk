@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <title>GACHI</title>
-<meta name="claude:search" content="GACHI is a gacha-powered 3D anime PFP collection on Solana. The site opens on a bright orange capsule machine: pick a pack tier, pull, and watch a capsule crack open to reveal outfits, eyes, hair, headgear, faces, animations, backgrounds and effects with rarity glows. Pulled items fill a wallet-bound closet used to restyle your Gachi for free, with published odds, a collection gallery and FAQ.">
+<meta name="claude:search" content="GACHI is a gacha-powered 3D anime PFP collection on Solana. The site opens on a shelf of foil card packs: pick one, tear it open and flip the cards one by one to reveal Gachi NFTs, SOL back, jackpot wins, outfits, eyes, hair, headgear, faces, poses, animations, backgrounds and effects with rarity glows. Pulled items fill a wallet-bound closet used to restyle your Gachi for free, with published odds, a collection gallery and FAQ.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="preload" href="fonts/titan-one-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="img/machine.webp" as="image">
+<link rel="preload" href="img/pack_drop.webp" as="image">
 <style>
 @font-face{font-family:"Titan One";src:url(fonts/titan-one-latin-400-normal.woff2) format("woff2");font-display:swap}
 @font-face{font-family:"M PLUS Rounded 1c";src:url(fonts/m-plus-rounded-1c-latin-400-normal.woff2) format("woff2");font-weight:400;font-display:swap}
@@ -63,56 +63,60 @@ display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decor
 .hero .cta{display:flex;flex-wrap:wrap;gap:12px;margin-top:24px}
 .facts{display:flex;flex-wrap:wrap;gap:8px;margin-top:26px}
 .facts span{background:var(--white);border:3px solid var(--ink);border-radius:999px;padding:4px 14px;font-weight:800;font-size:14px}
-.machine{position:relative;width:min(70%,252px);margin:0 auto;aspect-ratio:470/973;transform-origin:50% 100%;filter:drop-shadow(0 16px 0 rgba(26,11,46,.25))}
-.machine img{position:absolute;inset:0;width:100%;height:100%;display:block;user-select:none;-webkit-user-drag:none}
-.machine.shake{animation:rock .8s cubic-bezier(.36,.07,.19,.97)}
-@keyframes rock{0%,100%{transform:none}12%{transform:rotate(-1.6deg)}26%{transform:rotate(1.8deg)}40%{transform:rotate(-1.3deg)}55%{transform:rotate(1deg)}70%{transform:rotate(-.5deg)}85%{transform:rotate(.25deg)}}
-#crankImg{transform-origin:72.45% 69.12%;transition:transform .25s ease-out;will-change:transform;--c0:0deg}
-.crank:hover~#crankImg{--c0:-25deg;transform:rotate(-25deg)}
-.machine.spin #crankImg{animation:crank .8s cubic-bezier(.65,0,.35,1)}
-@keyframes crank{from{transform:rotate(var(--c0))}to{transform:rotate(360deg)}}
-.crank{position:absolute;left:59.4%;top:62.8%;width:26.2%;height:12.6%;z-index:2;border-radius:50%;border:0;background:transparent;cursor:pointer}
-.crank:focus-visible{outline:4px solid var(--ink);outline-offset:2px}
-.plate{position:absolute;left:12.5%;top:62.6%;width:48%;height:11%;display:grid;align-content:center;justify-items:center;text-align:center;line-height:1.1;overflow:hidden}
-.plate b{font-family:"Titan One",sans-serif;font-size:clamp(15px,1.5vw,21px);color:var(--ink)}
-.plate span{font-size:clamp(11px,.95vw,13.5px);font-weight:800;color:var(--candy)}
-.chute{position:absolute;left:0;right:0;top:82.3%;bottom:-6%;overflow:hidden;pointer-events:none}
-.drop{position:absolute;left:28.5%;top:-14.8%;width:38%;aspect-ratio:1;opacity:0;transform-origin:50% 76%;will-change:transform,opacity}
-.drop img{position:absolute;left:0;top:0;width:100%;height:100%}
-.machine.drop-go .drop{animation:fall .6s cubic-bezier(.3,.7,.4,1) forwards}
-@keyframes fall{0%{opacity:1;transform:translateY(-75%)}48%{transform:translateY(0) scale(1.08,.9)}64%{transform:translateY(-24%) scale(.96,1.04)}80%{transform:translateY(0) scale(1.03,.97)}100%{opacity:1;transform:none}}
-.tiers{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-top:16px;width:100%}
-.tier{all:unset;box-sizing:border-box;cursor:pointer;display:grid;justify-items:center;gap:4px;padding:8px 2px 10px;border-radius:18px;border:3px solid transparent;text-align:center;font-weight:800;font-size:13px;min-height:44px}
-.tier .cap{width:46px;height:46px;background:no-repeat center/contain;transition:transform .15s;filter:drop-shadow(0 3px 0 rgba(26,11,46,.35))}
-.tier small{font-weight:700;font-size:12px}
-.tier[aria-checked=true]{background:var(--white);border-color:var(--ink)}
-.tier[aria-checked=true] .cap{transform:translateY(-4px) rotate(-12deg)}
-.tier:focus-visible{outline:4px solid var(--ink)}
-.pullrow{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap;justify-content:center}
+.shelf{display:grid;justify-items:center;gap:12px}
+.jackpot{display:flex;align-items:center;gap:12px;background:var(--ink);color:var(--white);border:3px solid var(--ink);border-radius:999px;padding:6px 18px 6px 8px;box-shadow:0 5px 0 rgba(26,11,46,.35)}
+.jackpot[hidden]{display:none}
+.jackpot .coin{width:38px;height:38px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff6b0 0 18%,#ffc400 40%,#e08a00 100%);border:3px solid var(--white);flex:none;animation:coin 2.4s ease-in-out infinite}
+@keyframes coin{0%,100%{transform:rotateY(0)}50%{transform:rotateY(180deg)}}
+.jackpot b{display:block;font-size:12px;letter-spacing:.04em;color:#ffc400;line-height:1.1}
+.jackpot strong{font-family:"Titan One",sans-serif;font-size:22px;line-height:1.1}
+.jackpot small{font-size:12px;font-weight:700;opacity:.8;max-width:17ch;line-height:1.25}
+.showcase{perspective:1100px}
+.bigpack{all:unset;box-sizing:border-box;cursor:pointer;position:relative;display:block;width:min(52vw,214px);aspect-ratio:600/920;transform-style:preserve-3d;
+transform:rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));transition:transform .25s ease-out;filter:drop-shadow(0 14px 0 rgba(26,11,46,.3));animation:float 4s ease-in-out infinite}
+@keyframes float{0%,100%{translate:0 0}50%{translate:0 -8px}}
+.bigpack img{width:100%;height:100%;display:block;user-select:none;-webkit-user-drag:none}
+.bigpack .shine{position:absolute;inset:0;pointer-events:none;mix-blend-mode:overlay;clip-path:inset(1.4% 0 1.4% 0);
+background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.75) 45%,transparent 60%) var(--sx,50%) 0/250% 100% no-repeat}
+.bigpack:focus-visible{outline:4px solid var(--ink);outline-offset:6px;border-radius:8px}
+.packs{display:grid;gap:8px;width:100%;max-width:540px}
+.pgroup{display:grid;gap:2px}
+.pgroup>span{font-weight:800;font-size:13px;text-align:center}
+.prow{display:flex;justify-content:center;gap:4px}
+.prow .pkb{flex:0 1 100px}
+.pkb{all:unset;box-sizing:border-box;cursor:pointer;display:grid;justify-items:center;gap:2px;padding:6px 2px 8px;border-radius:16px;border:3px solid transparent;text-align:center;font-weight:800;font-size:12.5px;line-height:1.15;min-height:44px}
+.pkb img{width:38px;height:auto;aspect-ratio:600/920;transition:transform .15s;filter:drop-shadow(0 3px 0 rgba(26,11,46,.35))}
+.pkb small{font-weight:700;font-size:11.5px}
+.pkb[aria-checked=true]{background:var(--white);border-color:var(--ink)}
+.pkb[aria-checked=true] img{transform:translateY(-4px) rotate(-8deg)}
+.pkb:focus-visible{outline:4px solid var(--ink)}
+.pkb.drop{position:relative}
+.pkb.drop::after{content:"NFT";position:absolute;top:-4px;right:2px;font-size:10px;background:var(--ink);color:#ffc400;border-radius:999px;padding:1px 6px}
+.codeRow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center}
+.codeRow[hidden]{display:none}
+.codeRow label{font-weight:800;font-size:14px}
+.codeRow input{font:800 16px "M PLUS Rounded 1c",sans-serif;text-transform:uppercase;min-height:44px;width:12ch;padding:4px 12px;border:3px solid var(--ink);border-radius:999px;background:var(--white);color:var(--ink)}
+.pullrow{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
 .pullrow .btn{font-size:18px;min-height:54px;padding:10px 28px}
-.tiermore{margin:8px 0 0;text-align:center;font-weight:800;font-size:14.5px}
-#pullNote{margin:10px 0 0;font-weight:700;font-size:14px;text-align:center;min-height:1.4em}
+.tiermore{margin:0;text-align:center;font-weight:800;font-size:14.5px;max-width:42ch}
+#pullNote{margin:0;font-weight:700;font-size:14px;text-align:center;min-height:1.4em;max-width:46ch}
 @media(max-width:900px){.hero .wrap{grid-template-columns:minmax(0,1fr)}.word{font-size:clamp(84px,30vw,160px)}}
 </style>
 <section class="band hero" id="packs">
   <div class="wrap">
     <div>
       <h1 class="word">GACHI</h1>
-      <p class="lede">Crack open capsule packs, collect outfits, eyes, hair, helmets and animations, and dress your Gachi in whatever you pull.</p>
+      <p class="lede">Tear open card packs, win a Gachi, collect outfits, eyes, hair, helmets, poses and animations, and dress your Gachi in whatever you pull.</p>
       <div class="cta"><a class="btn ink" href="#closet">Open the closet</a><a class="btn" href="#odds">See the odds</a></div>
       <div class="facts"><span id="nItems">199 items to collect</span><span>500 Gachis</span><span>Equip for free</span></div>
     </div>
-    <div>
-      <div class="machine" id="machine">
-        <img src="img/machine.webp" alt="A pink capsule machine with a glass dome full of capsules" width="940" height="1946" decoding="async" fetchpriority="high">
-        <div class="plate"><b id="tierName">Street pack</b><span id="tierInfo">0.02 SOL</span></div>
-        <div class="chute" aria-hidden="true"><div class="drop" id="drop"><img id="dropTop" alt=""><img id="dropBot" alt=""></div></div>
-        <button class="crank" id="crank" type="button" aria-label="Turn the crank to pull"></button>
-        <img id="crankImg" src="img/crank.webp" alt="" aria-hidden="true">
-      </div>
-      <div class="tiers" id="tiers" role="radiogroup" aria-label="Pack tier"></div>
+    <div class="shelf">
+      <div class="jackpot" id="jackpot" hidden><span class="coin" aria-hidden="true"></span><span><b>JACKPOT</b><strong id="jpAmt">0 SOL</strong></span><small id="jpOdds">Every pull has a shot</small></div>
+      <div class="showcase"><button class="bigpack" id="bigPack" type="button" aria-label="Open this pack"><img id="bigPackImg" src="img/pack_street.webp" alt="" width="600" height="920" fetchpriority="high" decoding="async"><i class="shine" aria-hidden="true"></i></button></div>
+      <div class="packs" id="tiers" role="radiogroup" aria-label="Pack"></div>
       <p id="tierMore" class="tiermore"></p>
-      <div class="pullrow"><button class="btn hot" id="pullBtn" type="button">Pull a pack</button></div>
+      <div class="codeRow" id="codeRow" hidden><label for="code">Community code</label><input id="code" autocomplete="off" spellcheck="false" maxlength="32" placeholder="Optional"></div>
+      <div class="pullrow"><button class="btn hot" id="pullBtn" type="button">Open a pack</button></div>
       <p id="pullNote" role="status"></p>
     </div>
   </div>
@@ -120,52 +124,105 @@ display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decor
 </section>
 
 <style>
-dialog#reveal{margin:auto;border:0;padding:0;background:transparent;max-width:min(980px,96vw);width:100%;overflow:visible}
-dialog#reveal[open]{animation:fadeIn .25s ease-out}
-dialog#reveal::backdrop{background:rgba(26,11,46,.86)}
-@keyframes fadeIn{from{opacity:0}}
-.rv{display:grid;justify-items:center;gap:22px;padding:10px;--g:var(--r2)}
-.pit{position:relative;display:grid;place-items:center;width:100%;min-height:270px}
-.bigcap{position:absolute;left:50%;top:50%;width:220px;height:220px;margin:-110px 0 0 -110px;pointer-events:none;z-index:2;will-change:transform}
-.bigcap img{position:absolute;inset:0;width:100%;height:100%;will-change:transform,opacity}
-.rv.in .bigcap{animation:capIn .45s cubic-bezier(.2,1.4,.4,1) both}
-@keyframes capIn{from{opacity:0;transform:translateY(140px) scale(.3)}to{opacity:1;transform:none}}
-.rv.shake .bigcap{animation:wob .9s cubic-bezier(.36,.07,.19,.97) both}
-@keyframes wob{0%,100%{transform:none}12%{transform:rotate(-5deg)}24%{transform:rotate(5deg)}36%{transform:rotate(-8deg) scale(1.02)}48%{transform:rotate(8deg) scale(1.03)}60%{transform:rotate(-11deg) scale(1.05)}72%{transform:rotate(11deg) scale(1.07)}86%{transform:rotate(-4deg) scale(1.1)}}
-.rv.open .bigcap img{transition:transform .55s cubic-bezier(.2,.8,.3,1),opacity .3s .18s;opacity:0}
-.rv.open .bigcap img:first-child{transform:translate(-150px,-150px) rotate(-40deg)}
-.rv.open .bigcap img:last-child{transform:translate(150px,150px) rotate(30deg)}
-.burst{position:absolute;left:50%;top:50%;width:340px;height:340px;margin:-170px 0 0 -170px;border-radius:50%;pointer-events:none;z-index:1;opacity:0;
-background:radial-gradient(circle,#fff 0 16%,color-mix(in srgb,var(--g) 75%,transparent) 36%,transparent 68%)}
-.rv.open .burst{animation:burst .7s cubic-bezier(.2,.8,.3,1)}
-@keyframes burst{0%{opacity:0;transform:scale(.2)}14%{opacity:1}100%{opacity:0;transform:scale(2.6)}}
-.cards{display:flex;flex-wrap:wrap;gap:14px;justify-content:center}
-.card{width:168px;border:4px solid var(--ink);border-radius:20px;background:var(--white);padding:10px;display:grid;gap:6px;justify-items:center;text-align:center;opacity:0;transform:translateY(24px) scale(.85);
-transition:transform .45s cubic-bezier(.2,1.4,.4,1),opacity .2s}
-.rv.open .card{opacity:1;transform:none}
-.card .pic{width:100%;aspect-ratio:1;border-radius:14px;border:3px solid var(--ink);background:#f1ecff no-repeat center/contain;display:grid;place-items:center;font-family:"Titan One",sans-serif;font-size:20px;color:var(--ink);padding:6px;text-align:center}
-.card .nm{font-weight:800;font-size:14px;line-height:1.25}
-.chip{display:inline-block;border:3px solid var(--ink);border-radius:999px;padding:1px 10px;font-weight:800;font-size:12px;background:var(--g)}
-.card.r3,.card.r4{box-shadow:0 0 0 6px var(--g),0 0 40px 10px var(--g)}
-.card.r4 .pic{background-color:#fff6cc}
-.card .mini{all:unset;box-sizing:border-box;cursor:pointer;border:3px solid var(--ink);border-radius:999px;padding:4px 12px;font-weight:800;font-size:12.5px;background:var(--white)}
-.card .mini:hover{background:var(--ink);color:var(--white)}.card .mini:disabled{cursor:default;opacity:.7}
-.card .mini:focus-visible{outline:3px solid var(--white);outline-offset:2px}
-.rv .btns{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;opacity:0;transition:opacity .3s}
-.rv.done .btns{opacity:1}
-#revealTitle{color:var(--white);font-size:clamp(28px,4vw,44px);text-align:center;-webkit-text-stroke:2px var(--ink);paint-order:stroke fill}
-.rv.done #revealTitle{animation:titlePop .45s cubic-bezier(.2,1.6,.4,1)}
-@keyframes titlePop{from{transform:scale(.6)}}
+dialog#reveal{margin:0;border:0;padding:0;background:transparent;width:100vw;height:100dvh;max-width:none;max-height:none;overflow:hidden;color:var(--white)}
+dialog#reveal::backdrop{background:#120720}
+.op{position:relative;width:100%;height:100%;display:grid;grid-template-rows:auto minmax(0,1fr) auto;justify-items:center;padding:14px 12px 18px;box-sizing:border-box;
+--cw:min(64vw,calc((100dvh - 230px) * .714),340px);--g:var(--r2);
+background:radial-gradient(circle at 50% 46%,color-mix(in srgb,var(--glow,#ff4fb8) 55%,transparent) 0,transparent 55%),#120720;transition:background .6s}
+.opTop{display:flex;gap:14px;align-items:center;justify-content:center;margin:0;font-weight:800}
+#revealTitle{font-family:"Titan One",sans-serif;font-size:clamp(22px,3vw,32px);-webkit-text-stroke:2px var(--ink);paint-order:stroke fill}
+#opCount{border:2px solid rgba(255,255,255,.5);border-radius:999px;padding:2px 12px;font-size:14px}#opCount:empty{display:none}
+.opStage{position:relative;width:100%;display:grid;place-items:center;min-height:0}
+.opPack{position:absolute;height:min(calc(100dvh - 240px),560px);aspect-ratio:600/920;touch-action:none;cursor:grab;user-select:none;animation:float 3.4s ease-in-out infinite}
+.opPack img{position:absolute;inset:0;width:100%;height:100%;-webkit-user-drag:none;pointer-events:none}
+.opPack .top,.opPack .body{position:absolute;inset:0;transition:transform .7s cubic-bezier(.2,.8,.2,1),opacity .5s}
+.opPack .top{transform-origin:var(--hinge,100%) 8%;transform:translateY(calc(var(--p,0) * -10px)) rotate(calc(var(--p,0) * var(--dir,-1) * 7deg));transition:none}
+.opPack .tearline{position:absolute;top:calc(8.4% - 3px);left:var(--tl,0);width:calc(var(--p,0) * 100%);height:6px;border-radius:6px;background:#fff;box-shadow:0 0 18px 6px var(--glow,#ff4fb8);opacity:calc(var(--p,0) * 3)}
+.opPack.torn{animation:none;cursor:default}
+.opPack.torn .top{transition:transform .65s cubic-bezier(.3,.6,.3,1),opacity .55s .1s;transform:translate(calc(var(--dir,-1) * -60%),-170%) rotate(calc(var(--dir,-1) * 38deg));opacity:0}
+.opPack.torn .tearline{opacity:0;transition:opacity .2s}
+.opPack.out .body{transform:translateY(115%);opacity:0;transition:transform .8s cubic-bezier(.5,0,.7,.4),opacity .5s .3s}
+.opPack.shake{animation:packShake .45s}
+@keyframes packShake{0%,100%{rotate:0deg}20%{rotate:-2.5deg}45%{rotate:2.5deg}70%{rotate:-1.5deg}}
+.deck{position:absolute;width:var(--cw);aspect-ratio:5/7;pointer-events:none}
+.deck.live{pointer-events:auto;cursor:pointer}
+.deck .tc{position:absolute;inset:0;transition:transform .55s cubic-bezier(.2,.9,.25,1),opacity .4s}
+.deck .tc.rise{transform:translateY(42%) scale(.9);opacity:0}
+.deck .tc.gone{transform:translate(-115%,6%) rotate(-12deg) scale(.55);opacity:0}
+.deck .tc.next{transform:translateY(calc(var(--i) * 4px))}
+.tc{width:var(--cw);aspect-ratio:5/7;perspective:1400px;--rx:0deg;--ry:0deg;--mx:50%;--my:50%}
+.tc-in{position:relative;width:100%;height:100%;transform-style:preserve-3d;transition:transform .6s cubic-bezier(.2,.8,.2,1);transform:rotateY(0) rotateX(var(--rx)) rotateY(var(--ry))}
+.tc.flip .tc-in{transform:rotateY(180deg) rotateX(var(--rx)) rotateY(var(--ry))}
+.tc-back,.tc-front{position:absolute;inset:0;border-radius:5.5%/3.9%;backface-visibility:hidden;-webkit-backface-visibility:hidden;overflow:hidden;border:4px solid #fff;box-sizing:border-box}
+.tc-back{background:#1a0b2e url(img/card_back.webp) center/cover;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.tc-front{transform:rotateY(180deg);background:linear-gradient(160deg,color-mix(in srgb,var(--g) 55%,#fff),var(--g) 45%,color-mix(in srgb,var(--g) 85%,#1a0b2e));
+display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:3%;padding:5% 5% 4%;color:var(--ink);box-shadow:0 10px 34px rgba(0,0,0,.55)}
+.tc-front header{display:flex;justify-content:space-between;align-items:center;gap:6px;min-width:0}
+.tc-front .nm{font-family:"Titan One",sans-serif;font-size:calc(var(--cw) * .07);line-height:1.05;color:#fff;-webkit-text-stroke:calc(var(--cw) * .011) var(--ink);paint-order:stroke fill;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tc-front .gem{flex:none;font-size:calc(var(--cw) * .06);letter-spacing:-.1em;color:#fff;-webkit-text-stroke:1.5px var(--ink);paint-order:stroke fill}
+.tc-front .art{position:relative;border:calc(var(--cw) * .012) solid var(--ink);border-radius:5%;overflow:hidden;
+background:radial-gradient(circle,color-mix(in srgb,var(--g) 40%,#fff) 0 1.5px,transparent 2.5px) 0 0/12px 12px,#fff}
+.tc-front .art img{position:absolute;inset:4%;width:92%;height:92%;object-fit:contain}
+.tc-front .art.full img{inset:0;width:100%;height:100%;object-fit:cover}
+.tc-front footer{display:flex;justify-content:space-between;align-items:center;gap:6px;font-weight:800;font-size:calc(var(--cw) * .048);background:#fff;border:calc(var(--cw) * .01) solid var(--ink);border-radius:999px;padding:.25em .35em .25em .8em;color:var(--ink);line-height:1.2}
+.tc-front .nm.long{font-size:calc(var(--cw) * .055)}
+.tc-front .rar{background:var(--ink);color:#fff;border-radius:999px;padding:.1em .7em}
+.tc-front .no{opacity:.75;font-size:.9em}
+.tc .holo{position:absolute;inset:0;pointer-events:none;mix-blend-mode:color-dodge;opacity:0;transition:opacity .3s;
+background:linear-gradient(115deg,transparent 20%,rgba(255,79,184,.55) 34%,rgba(41,182,255,.55) 45%,rgba(255,236,80,.55) 56%,rgba(46,229,157,.5) 66%,transparent 80%) var(--mx) var(--my)/260% 260%}
+.tc.r2 .holo,.tc.r3 .holo,.tc.r4 .holo,.tc.nft .holo,.tc.jp .holo{opacity:.55}
+.tc.r3 .holo,.tc.r4 .holo,.tc.nft .holo,.tc.jp .holo{opacity:.8}
+.tc .sparkle{position:absolute;inset:0;pointer-events:none;opacity:0;mix-blend-mode:screen;
+background:radial-gradient(circle,#fff 0 1px,transparent 2px) 0 0/23px 29px,radial-gradient(circle,#fff 0 1px,transparent 2px) 11px 7px/31px 37px;animation:twinkle 1.6s steps(4) infinite}
+.tc.r4 .sparkle,.tc.nft .sparkle,.tc.jp .sparkle{opacity:.9}
+@keyframes twinkle{50%{opacity:.35}}
+.tc.r4 .tc-front,.tc.nft .tc-front{border-color:#ffe680}
+.tc.nft .tc-front{background:linear-gradient(160deg,#fff3a6,#ffc400 35%,#ff4fb8 75%,#9b5cff)}
+.tc.refund .tc-front{background:linear-gradient(160deg,#c8fff0,#2ee59d 45%,#0a8f6a)}
+.tc.jp .tc-front{background:conic-gradient(from 0deg,#ff4fb8,#ffc400,#2ee59d,#29b6ff,#9b5cff,#ff4fb8);animation:spinbg 6s linear infinite}
+@keyframes spinbg{to{filter:hue-rotate(360deg)}}
+.tc .bigtext{display:grid;place-items:center;align-content:center;text-align:center;font-family:"Titan One",sans-serif;color:#fff;-webkit-text-stroke:calc(var(--cw) * .012) var(--ink);paint-order:stroke fill;line-height:1.05;font-size:calc(var(--cw) * .13);background:none}
+.tc .bigtext small{display:block;font-size:.45em;margin-top:.3em}
+.tc.charge .tc-in{animation:charge .7s ease-in}
+@keyframes charge{0%{filter:none}30%{transform:translateY(-6px) rotateZ(-2deg)}60%{transform:translateY(-6px) rotateZ(2deg)}100%{filter:drop-shadow(0 0 28px var(--g)) brightness(1.3)}}
+.flash{position:fixed;inset:0;pointer-events:none;background:radial-gradient(circle,#fff 0,color-mix(in srgb,var(--g) 60%,transparent) 40%,transparent 70%);opacity:0}
+.flash.go{animation:flash .9s ease-out}
+@keyframes flash{0%{opacity:0}12%{opacity:1}100%{opacity:0}}
+.confetti{position:fixed;left:50%;top:45%;width:10px;height:16px;border-radius:2px;pointer-events:none;animation:conf 1.6s cubic-bezier(.2,.7,.3,1) forwards}
+@keyframes conf{to{transform:translate(var(--x),var(--y)) rotate(var(--r));opacity:0}}
+.opHint{margin:0;font-weight:800;font-size:16px;text-align:center;min-height:1.5em}
+.opBtns,.op .btns{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.op .btns[hidden],.opBtns[hidden],.op .btn[hidden]{display:none}
+.spread{position:absolute;inset:60px 10px 110px;display:flex;flex-wrap:wrap;align-content:center;justify-content:center;gap:14px;overflow:auto;--cw:clamp(120px,15vw,170px)}
+.spread[hidden]{display:none}
+.spread .tc{animation:deal .5s cubic-bezier(.2,1.3,.4,1) both;animation-delay:calc(var(--i) * 70ms)}
+@keyframes deal{from{transform:translateY(30px) scale(.8);opacity:0}}
+.spread .cell{display:grid;gap:6px;justify-items:center}
+.spread .mini{all:unset;box-sizing:border-box;cursor:pointer;border:3px solid #fff;border-radius:999px;padding:3px 12px;font-weight:800;font-size:12.5px;color:#fff}
+.spread .mini:hover{background:#fff;color:var(--ink)}.spread .mini:disabled{opacity:.6;cursor:default}
+.spread .lockd{font-size:12px;font-weight:700;opacity:.8}
+.op .x{position:absolute;top:10px;right:12px;min-height:44px;min-width:44px;border-radius:50%;border:3px solid #fff;background:transparent;color:#fff;font:800 20px/1 "M PLUS Rounded 1c",sans-serif;cursor:pointer}
+@media (prefers-reduced-motion:reduce){.opPack,.bigpack{animation:none}.tc-in,.deck .tc,.opPack .body,.opPack.torn .top{transition-duration:.01s!important}}
 </style>
 <dialog id="reveal" aria-labelledby="revealTitle">
-  <div class="rv" id="rv">
-    <h2 id="revealTitle">Cracking it open</h2>
-    <div class="pit">
-      <div class="burst" aria-hidden="true"></div>
-      <div class="bigcap" id="bigcap" aria-hidden="true"><img id="capTop" alt=""><img id="capBot" alt=""></div>
-      <div class="cards" id="cards"></div>
+  <div class="op" id="op">
+    <p class="opTop"><span id="revealTitle">Pack</span><span id="opCount"></span></p>
+    <div class="opStage">
+      <div class="opPack" id="opPack" role="button" tabindex="0" aria-label="Tear the pack open">
+        <div class="body"><img id="opBody" alt=""></div>
+        <div class="top"><img id="opTopImg" alt=""></div>
+        <div class="tearline" aria-hidden="true"></div>
+      </div>
+      <div class="deck" id="deck" aria-live="polite"></div>
+      <div class="spread" id="cards" hidden></div>
     </div>
-    <div class="btns"><button class="btn hot" id="tryOn" type="button">Try them on</button><button class="btn" id="closeReveal" type="button">Done</button></div>
+    <div style="display:grid;gap:10px;justify-items:center">
+      <p class="opHint" id="opHint"></p>
+      <div class="opBtns" id="opBtns"><button class="btn" id="tearBtn" type="button">Tear it open</button><button class="btn" id="skipBtn" type="button" hidden>Show all</button></div>
+      <div class="btns" id="doneBtns" hidden><button class="btn hot" id="tryOn" type="button">Try them on</button><button class="btn" id="again" type="button">Open another</button><button class="btn" id="closeReveal" type="button">Done</button></div>
+    </div>
+    <button class="x" id="opClose" type="button" aria-label="Close">×</button>
+    <div class="flash" id="flash"></div>
   </div>
 </dialog>
 
@@ -243,7 +300,7 @@ transition:transform .45s cubic-bezier(.2,1.4,.4,1),opacity .2s}
         <div class="save">
           <div><div id="price">Preview mode</div><p id="saveHint">Connect your wallet to load your Gachis and your closet.</p></div>
           <button class="btn hot" id="saveBtn" type="button" disabled>Save to my Gachi</button>
-          <div class="dl"><button class="btn" id="dlBtn" type="button" disabled>Download rigged 3D</button><p id="dlHint">Holders can download their Gachi as a rigged 3D model (GLB) in its saved look, face and motion included.</p></div>
+          <div class="dl"><button class="btn" id="dlBtn" type="button" disabled>Download rigged 3D</button><p id="dlHint">Holders can download their Gachi as a rigged 3D model (GLB) in its saved look, with face, pose and motion included.</p></div>
           <div id="mine"></div>
           <p id="status" role="status"></p>
         </div>
@@ -256,7 +313,7 @@ transition:transform .45s cubic-bezier(.2,1.4,.4,1),opacity .2s}
 .oddsGrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;margin-top:28px}
 .pk{border:4px solid var(--ink);border-radius:24px;padding:16px;background:var(--white);box-shadow:0 8px 0 var(--ink)}
 .pk header{display:flex;align-items:center;gap:10px;margin-bottom:10px}
-.pk .cap{width:40px;height:40px;background:no-repeat center/contain;flex:none}
+.pk .pkimg{width:34px;height:auto;aspect-ratio:600/920;flex:none;filter:drop-shadow(0 3px 0 rgba(26,11,46,.3))}
 .pk h3{font-size:22px}
 .pk .meta{font-weight:800;font-size:14px;margin:0 0 10px}
 .pk ul{list-style:none;margin:0;padding:0;display:grid;gap:4px}
@@ -274,10 +331,10 @@ transition:transform .45s cubic-bezier(.2,1.4,.4,1),opacity .2s}
 <section class="band" id="odds">
   <div class="wrap">
     <h2 class="big">Odds, out in the open</h2>
-    <p class="lede">Every item slot rolls on these chances. The first slot in each pack is guaranteed at least the rarity shown.</p>
+    <p class="lede">Packs open like card packs: every card but the last rolls on the regular odds, and the last card is the hit, guaranteed at least the rarity shown. Every pull also has a shot at the jackpot.</p>
     <div class="oddsGrid" id="oddsGrid"></div>
     <h3 class="mk">Every piece has a set price</h3>
-    <p class="lede">Buy any piece straight from the house, or sell one back instantly. The house takes 5% each way.</p>
+    <p class="lede">Buy any piece straight from the house at its value plus 5%, or sell one back instantly for 85% of its value. Pieces from free packs can be worn but not sold.</p>
     <div class="mkt" id="market"></div>
   </div>
   <img class="peeker" src="img/peek.webp" width="340" height="383" alt="" aria-hidden="true" loading="lazy" decoding="async">
@@ -332,21 +389,24 @@ footer{background:var(--ink);color:#cbbfe0;padding:0 max(4vw,16px) 40px;font-siz
 <section class="band faq" id="faq">
   <div class="wrap">
     <h2 class="big">Questions</h2>
-    <details open><summary>How do packs work?</summary><p>Pick a tier, pay in SOL, and the capsule cracks open with 2 to 5 random items. They go straight into your closet, tied to your wallet, and work on any Gachi you hold.</p></details>
+    <details open><summary>How do packs work?</summary><p>Pick a pack, pay in SOL, then tear it open and flip the cards one at a time. The last card is the best one. Item packs hold 3 to 8 pieces for your closet, tied to your wallet and wearable on any Gachi you hold.</p></details>
+    <details><summary>How do I win a Gachi?</summary><p>Open a Spark, Gachi or Mega Drop. Its last card is a Gachi NFT (3%, 8% or 30%), your SOL back (15%), or a piece. A Gachi you win is minted straight to your wallet. The odds section shows every chance, and how many Gachis are left.</p></details>
+    <details><summary>What is the jackpot?</summary><p>5% of every payment goes into the jackpot wallet, which you can check on-chain. Every pack you open has a chance to win it, and bigger packs have better odds. The winner gets 90% of the pot, and the rest starts the next one.</p></details>
+    <details><summary>What are community codes?</summary><p>Partner communities get codes for free Spark Drops. You pay only a small fee, and you can still win a Gachi. Pieces from free packs can be worn but not sold back.</p></details>
     <details><summary>Does it cost anything to change my Gachi's look?</summary><p>No. Equipping is free. You only pay for packs. When you save, your Gachi's image, looping animation and traits update on-chain.</p></details>
     <details><summary>What's always in my closet?</summary><p>Every piece your Gachi minted with, plus the basics: neutral face, blink, still and no effect.</p></details>
-    <details><summary>Can I sell items I pull?</summary><p>Yes, instantly. Every piece has a set price by rarity. Sell one back to the house and the SOL lands in your wallet, less a 5% fee. You can buy any piece, including one you sold, for its price plus 5%. If one of your Gachis is wearing your only copy, restyle it before you sell.</p></details>
-    <details><summary>Can I download my Gachi in 3D?</summary><p>Yes. Connect the wallet that holds it and tap Download rigged 3D in the closet. You get a GLB with the full humanoid skeleton, wearing the look you last saved, with its face expression set and its motion as a looping animation. It opens in Blender and most 3D tools.</p></details>
+    <details><summary>Can I sell items I pull?</summary><p>Yes, instantly. Every piece has a set value by rarity. Sell one back to the house for 85% of its value, and the SOL lands in your wallet. You can buy any piece for its value plus 5%. Pieces from free packs can't be sold, and if one of your Gachis is wearing your only copy, restyle it before you sell.</p></details>
+    <details><summary>Can I download my Gachi in 3D?</summary><p>Yes. Connect the wallet that holds it and tap Download rigged 3D in the closet. You get a GLB with the full humanoid skeleton, wearing the look you last saved, with its face and pose set and its motion as a looping animation. It opens in Blender and most 3D tools.</p></details>
     <details><summary>Where do the characters come from?</summary><p>The base 3D characters are a free CC0 pack by Broadside 2037. GACHI adds the renders, backgrounds, colourways, animations, items and packs.</p></details>
   </div>
 </section>
 <section class="band mint" id="mint">
   <div class="wrap">
-    <div><h2 class="big">Mint is coming</h2><p>500 Gachis on Solana, launching on LaunchMyNFT. The official link appears here first. We never DM links.</p></div>
-    <a class="btn" href="#mint" aria-disabled="true">Link soon</a>
+    <div><h2 class="big">Mint by opening packs</h2><p>All 500 Gachis are minted from Gachi Drops on this site, straight to the wallet that pulls them. There's no other mint, and we never DM links.</p></div>
+    <a class="btn" href="#packs">Open a Drop</a>
   </div>
 </section>
-<footer>GACHI. Base characters CC0 by Broadside 2037. Packs contain random items; odds are listed above. Not financial advice.</footer>
+<footer>GACHI. Base characters CC0 by Broadside 2037. Packs contain random items and prizes; every chance is listed in the odds section. Not financial advice.</footer>
 
 <script src="studio.js"></script>
 <script src="web3.min.js"></script>

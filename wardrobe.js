@@ -21,7 +21,8 @@ fs.mkdirSync(path.join(DATA, "u"), { recursive: true });
 const TINTS = { "Original": null, "Hot Pink": "#ff2f92", "Ice Cyan": "#2fd8ff", "Stealth Black": "#34343f", "Toxic Lime": "#9dff2f",
                 "Ultra Violet": "#8a3cff", "Racing Red": "#ff3030", "Safety Orange": "#ff8a1a" };
 const MOTIONS = { still: "Still", blink: "Blink", Wink: "Wink", Grin: "Smile", Happy: "Laugh", Smug: "Smug", "Side-Eye": "Side-eye",
-                  Shocked: "Shocked", Angry: "Angry", Sad: "Sad", Sleepy: "Sleepy" };
+                  Shocked: "Shocked", Angry: "Angry", Sad: "Sad", Sleepy: "Sleepy", Shifty: "Shifty" };
+const WAVE = { period: 12, amp: 13 };   // the Wave pose: forearm swings ±13° about the elbow, once a second (matches studio.js)
 const EXPR_LABEL = { Neutral: "Neutral", Happy: "Laugh", Grin: "Smile", Wink: "Wink", Angry: "Angry", Sad: "Sad", Shocked: "Shocked",
                      Sleepy: "Sleepy", "Side-Eye": "Side-eye", Smug: "Smug" };
 const PATCH = { x: 290, y: 170 };   // full-size face patch origin (matches pack_wardrobe.py)
@@ -30,6 +31,7 @@ const S = 1024;
 let M = null, SC = null;
 const load = () => { M = JSON.parse(fs.readFileSync(path.join(WDIR, "manifest.json"))); SC = JSON.parse(fs.readFileSync(path.join(WDIR, "scene.json"))); };
 const charName = c => M.chars[c].label || `${M.chars[c].name} #${M.chars[c].num}`;
+const traitName = (c, k) => (M.chars[c].names && M.chars[c].names[k]) || (M.chars[c].label ? M.chars[c].label.replace(/^./, m => m.toUpperCase()) : charName(c));
 
 // ---------------------------------------------------------------- items + closets
 let ITEMS = null;
@@ -43,6 +45,8 @@ function closet(w) {
 }
 function saveCloset(w, c) {
   for (const k of Object.keys(c.inv)) if (!(c.inv[k] > 0)) delete c.inv[k];
+  c.lock = c.lock || {};                               // closet-only copies (from free packs): wearable, not sellable
+  for (const k of Object.keys(c.lock)) { c.lock[k] = Math.min(c.lock[k], c.inv[k] || 0); if (!(c.lock[k] > 0)) delete c.lock[k]; }
   c.items = Object.keys(c.inv);
   fs.mkdirSync(path.join(DATA, "closets"), { recursive: true });
   const f = closetFile(w); fs.writeFileSync(f + ".tmp", JSON.stringify(c)); fs.renameSync(f + ".tmp", f);
@@ -52,8 +56,8 @@ function saveCloset(w, c) {
 const lam = sol => Math.round(sol * W3.LAMPORTS_PER_SOL);
 function prices(id) {
   const it = ITEMS && ITEMS.byId.get(id); if (!it || !ITEMS.market) return null;
-  const v = ITEMS.market.value[it.rarity], f = ITEMS.market.fee;
-  return { value: lam(v), buy: lam(v * (1 + f)), sell: lam(v * (1 - f)) };
+  const v = ITEMS.market.value[it.rarity], f = ITEMS.market.fee, sr = ITEMS.market.sellRate || 1 - f;
+  return { value: lam(v), buy: lam(v * (1 + f)), sell: lam(v * sr) };
 }
 
 // item ids a config uses (free things excluded)
@@ -65,27 +69,29 @@ function piecesOf(cf) {
   if (cf.tint && cf.tint !== "Original") ids.push(`tint:${cf.tint}`);
   if (cf.expr !== "Neutral") ids.push(`expr:${cf.expr}`);
   if (!["still", "blink"].includes(cf.motion)) ids.push(`motion:${cf.motion}`);
+  if (cf.pose && cf.pose !== "Idle") ids.push(`pose:${cf.pose}`);
   if (cf.fx !== "None") ids.push(`fx:${cf.fx}`);
   return ids;
 }
 
-// roll a pack: rarity by the tier's odds, first slot floored to the tier's guarantee, unowned items preferred
-function rollPack(pack, owned) {
-  const R = ITEMS.rarities, out = [];
-  const pickR = (minIdx) => {
-    const w = pack.odds.map((o, i) => i >= minIdx ? o : 0), tot = w.reduce((a, b) => a + b, 0);
-    let x = crypto.randomInt(0, 1e9) / 1e9 * tot;
-    for (let i = 0; i < w.length; i++) { if ((x -= w[i]) < 0) return R[i]; }
-    return R[R.length - 1];
-  };
-  for (let k = 0; k < pack.items; k++) {
-    const r = pickR(k === 0 ? R.indexOf(pack.floor) : 0);
-    const pool = ITEMS.items.filter(i => i.rarity === r);
-    let it = pool[crypto.randomInt(0, pool.length)];
-    if (owned.has(it.id)) it = pool[crypto.randomInt(0, pool.length)];       // one reroll on duplicates
-    out.push({ id: it.id, dupe: owned.has(it.id) }); owned.add(it.id);
-  }
-  return out;
+// roll a pack like a card pack: filler slots, then the hit slot last; within a rarity, unowned pieces preferred
+function pickRarity(odds) {
+  const R = ITEMS.rarities, tot = odds.reduce((a, b) => a + b, 0);
+  let x = crypto.randomInt(0, 1e9) / 1e9 * tot;
+  for (let i = 0; i < odds.length; i++) { if ((x -= odds[i]) < 0) return R[i]; }
+  return R[R.length - 1];
+}
+function pickItem(r, owned) {
+  const pool = ITEMS.items.filter(i => i.rarity === r);
+  let it = pool[crypto.randomInt(0, pool.length)];
+  if (owned.has(it.id)) it = pool[crypto.randomInt(0, pool.length)];       // one reroll on duplicates
+  const dupe = owned.has(it.id); owned.add(it.id); return { id: it.id, dupe };
+}
+function rollSlots(pack, owned, hitSlot = true) {
+  const R = ITEMS.rarities, rank = g => R.indexOf(ITEMS.byId.get(g.id).rarity);
+  const fill = []; for (let k = 0; k < pack.cards - 1; k++) fill.push(pickItem(pickRarity(pack.filler), owned));
+  fill.sort((a, b) => rank(a) - rank(b));
+  return hitSlot ? [...fill, pickItem(pickRarity(pack.hit), owned)] : fill;
 }
 
 // ---------------------------------------------------------------- config validation
@@ -100,6 +106,12 @@ function validate(cf) {
   out.tint = out.headgear && C[out.headgear].cls === "bala" && cf.tint in TINTS ? cf.tint : "Original";
   if (!M.exprs.includes(cf.expr)) throw new Error("bad face"); out.expr = cf.expr;
   if (!(cf.motion in MOTIONS)) throw new Error("bad motion"); out.motion = cf.motion;
+  let pose = cf.pose || "Idle";
+  if (pose !== "Idle") {
+    if (!(M.poses || []).some(x => x.key === pose)) throw new Error("bad pose");
+    if (!has(out.outfit, `pose_${pose}_outfit`) || !has(out.base, `pose_${pose}_fs`)) pose = "Idle";   // shown as Idle in the closet too
+  }
+  out.pose = pose;
   if (!SC.backgrounds.some(b => b.key === cf.bg)) throw new Error("bad background"); out.bg = cf.bg;
   if (!SC.fx.some(f => f.name === cf.fx)) throw new Error("bad fx"); out.fx = cf.fx;
   return out;
@@ -140,8 +152,38 @@ async function faceLayer(kind, c, e, w) {
   return blank().composite([base, { input: F(c, `${kind}_${e}_${w}`), left: PATCH.x, top: PATCH.y, blend: "source" }]).png().toBuffer();
 }
 
+const C0 = c => M.chars[c];
+const poseOf = cf => cf.pose && cf.pose !== "Idle" ? (M.poses || []).find(p => p.key === cf.pose) || null : null;
+
+// rotate a full-size RGBA PNG by deg (clockwise on screen) about (px, py): bilinear, premultiplied, only over the art's box
+async function rotated(png, deg, px, py) {
+  const { data, info } = await sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const w = info.width, h = info.height, out = Buffer.alloc(data.length);
+  let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (data[(y * w + x) * 4 + 3]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 < 0) return png;
+  const r = deg * Math.PI / 180, c = Math.cos(r), s = Math.sin(r);
+  const cx = [x0, x1, x0, x1], cy = [y0, y0, y1, y1].map(Number);
+  const ox = cx.map((x, i) => px + c * (x - px) - s * (cy[i] - py)), oy = cx.map((x, i) => py + s * (x - px) + c * (cy[i] - py));
+  const X0 = Math.max(0, Math.floor(Math.min(...ox)) - 1), X1 = Math.min(w - 1, Math.ceil(Math.max(...ox)) + 1);
+  const Y0 = Math.max(0, Math.floor(Math.min(...oy)) - 1), Y1 = Math.min(h - 1, Math.ceil(Math.max(...oy)) + 1);
+  for (let y = Y0; y <= Y1; y++) for (let x = X0; x <= X1; x++) {
+    const dx = x - px, dy = y - py, sx = px + c * dx + s * dy, sy = py - s * dx + c * dy;
+    const ix = Math.floor(sx), iy = Math.floor(sy), fx = sx - ix, fy = sy - iy;
+    let A = 0, Rr = 0, G = 0, B = 0;
+    for (const [qx, qy, wt] of [[ix, iy, (1 - fx) * (1 - fy)], [ix + 1, iy, fx * (1 - fy)], [ix, iy + 1, (1 - fx) * fy], [ix + 1, iy + 1, fx * fy]]) {
+      if (qx < 0 || qy < 0 || qx >= w || qy >= h || !wt) continue;
+      const j = (qy * w + qx) * 4, a = data[j + 3] * wt; if (!a) continue;
+      A += a; Rr += data[j] * a; G += data[j + 1] * a; B += data[j + 2] * a;
+    }
+    if (A > 0.5) { const o = (y * w + x) * 4; out[o] = Rr / A; out[o + 1] = G / A; out[o + 2] = B / A; out[o + 3] = Math.min(255, A); }
+  }
+  return sharp(out, { raw: { width: w, height: h, channels: 4 } }).png().toBuffer();
+}
+
 async function charParts(cf) {
-  const under = [await layer(cf.outfit, "outfit")];
+  const pose = poseOf(cf);
+  const under = [await layer(cf.outfit, pose ? `pose_${pose.key}_outfit` : "outfit")];
   const over = [];
   if (cf.hair && !cf.headgear) over.push(await layer(cf.hair, "hair"));
   if (cf.mask) over.push(await layer(cf.mask, "mask"));
@@ -150,12 +192,39 @@ async function charParts(cf) {
     if (cf.tint !== "Original") { const t = await tintBuf(l.input, TINTS[cf.tint]); over.push({ input: t.input, raw: t.raw, left: l.left, top: l.top }); }
     else over.push(l);
   }
-  return { under: under.filter(Boolean), over: over.filter(Boolean) };
+  let front = null, erase = [], body = null, head = null;
+  // bare body under the outfit (whole Idle skin, the posed arms swapped in); faces clipped to the head
+  if (M.headMask && C0(cf.base).full.skin_body) {
+    const ls = [await layer(cf.base, "skin_body")];
+    if (pose) {
+      for (const sd of pose.sides) { const o = M.poseErase["arm" + sd]; if (o) ls.push({ input: path.join(WDIR, "f", "_pose", `erase_arm${sd}.webp`), left: o.full[0], top: o.full[1], blend: "dest-out" }); }
+      const ua = await layer(cf.base, `pose_${pose.key}_ua`); if (ua) ls.push(ua);
+    }
+    body = await blank().composite(ls).png().toBuffer();
+    head = path.join(WDIR, "f", "_pose", "headmask.webp");
+  }
+  if (pose) {
+    const ls = [await layer(cf.base, `pose_${pose.key}_fsu`), await layer(cf.outfit, `pose_${pose.key}_fo`), await layer(cf.base, `pose_${pose.key}_fs`)].filter(Boolean);
+    front = { png: await blank().composite(ls).png().toBuffer(), pose, rot: new Map() };
+    if (!body) for (const sd of pose.sides) { const o = M.poseErase && M.poseErase[sd]; if (o) erase.push({ input: path.join(WDIR, "f", "_pose", `erase_${sd}.webp`), left: o.full[0], top: o.full[1], blend: "dest-out" }); }
+  }
+  return { under: [...(body ? [{ input: body }] : []), ...under.filter(Boolean)], over: over.filter(Boolean), front, erase, head };
+}
+
+async function frontAt(parts, a) {
+  const f = parts.front; if (!f) return null;
+  const k = Math.round((a || 0) * 100) / 100;
+  if (!k) return f.png;
+  if (!f.rot.has(k)) f.rot.set(k, await rotated(f.png, k, f.pose.pivot[0], f.pose.pivot[1]));
+  return f.rot.get(k);
 }
 
 async function charBuf(cf, parts, fr) {
-  const skin = await faceLayer("skin", cf.base, fr.e, fr.w), eyes = await faceLayer("eyes", cf.eyes, fr.e, fr.w);
-  return blank().composite([...parts.under, { input: skin }, { input: eyes }, ...parts.over]).png().toBuffer();
+  let skin = await faceLayer("skin", cf.base, fr.e, fr.w);
+  if (parts.head) skin = await sharp(skin).composite([{ input: parts.head, blend: "dest-in" }]).png().toBuffer();
+  else if (parts.erase && parts.erase.length) skin = await sharp(skin).composite(parts.erase).png().toBuffer();
+  const eyes = await faceLayer("eyes", cf.eyes, fr.e, fr.w), front = await frontAt(parts, fr.a);
+  return blank().composite([...parts.under, { input: skin }, { input: eyes }, ...parts.over, ...(front ? [{ input: front }] : [])]).png().toBuffer();
 }
 
 // white sticker outline + soft shadow from the character's silhouette
@@ -195,6 +264,7 @@ async function scene(cf) {
 
 async function frame(cf, parts, sc, outl, fr, idx) {
   const ch = await charBuf(cf, parts, fr);
+  if (typeof outl === "function") outl = await outl(fr, ch);
   const stack = [];
   if (sc.behind) stack.push({ input: sc.behind });
   stack.push({ input: outl.shadow, left: 10, top: 14 }, { input: outl.white }, { input: ch });
@@ -206,6 +276,14 @@ async function frame(cf, parts, sc, outl, fr, idx) {
 }
 
 function timeline(cf) {
+  const seq = faceTimeline(cf), pose = poseOf(cf);
+  if (!pose || pose.anim !== "wave") return seq;
+  const n = Math.max(2 * WAVE.period, Math.ceil(seq.length / WAVE.period) * WAVE.period), out = [];
+  for (let i = 0; i < n; i++) out.push({ ...seq[Math.min(i, seq.length - 1)], a: WAVE.amp * Math.sin(2 * Math.PI * i / WAVE.period) });
+  return out;
+}
+
+function faceTimeline(cf) {
   const rest = cf.expr, seq = [], hold = (e, w, n) => { for (let i = 0; i < n; i++) seq.push({ e, w }); };
   const ramp = (e, ws) => ws.forEach(w => seq.push({ e, w })), restW = rest === "Neutral" ? 0 : 100;
   if (cf.motion === "still" || (cf.headgear && M.chars[cf.headgear].cls === "helmet")) { hold(rest, restW, 1); return seq; }
@@ -214,6 +292,12 @@ function timeline(cf) {
     hold("Neutral", 0, 30); ramp("Blink", [50, 100, 50]); hold("Neutral", 0, 18); ramp("Blink", [50, 100, 50]); return seq;
   }
   const X = cf.motion;
+  if (X === "Shifty") {
+    hold(rest, restW, 10); if (rest !== "Neutral") ramp(rest, [75, 50, 25]);
+    for (const e of ["Side-Eye", "Side-Eye-R"]) { ramp(e, [50, 100]); hold(e, 100, 9); ramp(e, [50]); hold("Neutral", 0, 2); }
+    if (rest !== "Neutral") ramp(rest, [25, 50, 75]);
+    return seq;
+  }
   hold(rest, restW, 14); if (rest !== "Neutral") ramp(rest, [75, 50, 25]);
   if (X !== rest) { ramp(X, [25, 50, 75]); hold(X, 100, 18); ramp(X, [75, 50, 25]); } else hold(X, 100, 18);
   if (rest !== "Neutral") ramp(rest, [25, 50, 75]);
@@ -223,7 +307,13 @@ function timeline(cf) {
 async function renderAll(cf, outDir) {
   const parts = await charParts(cf), sc = await scene(cf);
   const still = { e: cf.expr, w: cf.expr === "Neutral" ? 0 : 100 };
-  const outl = await outlineBufs(await charBuf(cf, parts, still));
+  const outl0 = await outlineBufs(await charBuf(cf, parts, still));
+  const outlCache = new Map([[0, outl0]]);
+  const outl = !parts.front ? outl0 : async (fr, ch) => {     // the waving forearm changes the silhouette: one outline per angle
+    const k = Math.round((fr.a || 0) * 100) / 100;
+    if (!outlCache.has(k)) outlCache.set(k, await outlineBufs(ch));
+    return outlCache.get(k);
+  };
   const png = await frame(cf, parts, sc, outl, still, 0);
   fs.writeFileSync(path.join(outDir, "image.png"), png);
   const seq = timeline(cf);
@@ -231,7 +321,7 @@ async function renderAll(cf, outDir) {
   const tmp = fs.mkdtempSync(path.join(DATA, "tmp-"));
   const cache = new Map();
   for (let i = 0; i < seq.length; i++) {
-    const k = seq[i].e + seq[i].w + (sc.post ? i : "");
+    const k = seq[i].e + seq[i].w + "@" + (seq[i].a || 0).toFixed(2) + (sc.post ? i : "");
     if (!cache.has(k)) cache.set(k, await frame(cf, parts, sc, outl, seq[i], i));
     fs.writeFileSync(path.join(tmp, `f${String(i).padStart(4, "0")}.png`), cache.get(k));
   }
@@ -247,10 +337,10 @@ async function renderAll(cf, outDir) {
 function attributes(cf) {
   const tier = SC.backgrounds.find(b => b.key === cf.bg);
   const a = [
-    ["Character", charName(cf.base)], ["Outfit", charName(cf.outfit)], ["Eyes", charName(cf.eyes)],
-    ["Hair", cf.headgear ? "Covered" : cf.hair ? charName(cf.hair) : "None"],
-    ["Headgear", cf.headgear ? `${charName(cf.headgear)}${M.chars[cf.headgear].cls === "bala" ? " balaclava" : " helmet"}` : "None"],
-    ["Mask", cf.mask ? charName(cf.mask) : "None"], ["Expression", EXPR_LABEL[cf.expr]], ["Animation", MOTIONS[cf.motion]],
+    ["Character", charName(cf.base)], ["Outfit", traitName(cf.outfit, "outfit")], ["Eyes", traitName(cf.eyes, "eyes")],
+    ["Hair", cf.headgear ? "Covered" : cf.hair ? traitName(cf.hair, "hair") : "None"],
+    ["Headgear", cf.headgear ? traitName(cf.headgear, "headgear") : "None"],
+    ["Mask", cf.mask ? traitName(cf.mask, "mask") : "None"], ["Expression", EXPR_LABEL[cf.expr]], ["Animation", MOTIONS[cf.motion]], ["Pose", (poseOf(cf) || { label: "Idle" }).label],
     ["Background", tier.name], ["Background Tier", tier.rarity], ["FX", cf.fx], ["Styled", "Yes"]];
   if (cf.headgear && M.chars[cf.headgear].cls === "bala") a.splice(5, 0, ["Balaclava Colour", cf.tint]);
   return a.map(([trait_type, value]) => ({ trait_type, value }));
@@ -327,8 +417,10 @@ async function verifyPayment(q, nonce, wallet, signature) {
   const tx = await conn.getParsedTransaction(signature, { maxSupportedTransactionVersion: 0, commitment: "confirmed" });
   if (!tx || tx.meta?.err) throw new Error("Payment not found or failed.");
   const ix = tx.transaction.message.instructions;
-  const paid = ix.some(i => i.program === "system" && i.parsed?.type === "transfer" && i.parsed.info.source === wallet &&
-                           i.parsed.info.destination === ENV.TREASURY && Number(i.parsed.info.lamports) >= q.lamports);
+  const sent = (to, min) => ix.some(i => i.program === "system" && i.parsed?.type === "transfer" && i.parsed.info.source === wallet &&
+                           i.parsed.info.destination === to && Number(i.parsed.info.lamports) >= min);
+  const pot = q.pot || 0;                                   // the jackpot's share goes straight to the jackpot wallet
+  const paid = sent(ENV.TREASURY, q.lamports - pot) && (!pot || sent(JACKPOT.address, pot));
   const memo = ix.some(i => i.program === "spl-memo" && String(i.parsed) === `GACHI:${nonce}`);
   if (!paid || !memo) throw new Error("Payment doesn't match the quote.");
 }
@@ -336,12 +428,12 @@ function claim(signature) { used.add(signature); fs.writeFileSync(usedFile, JSON
 
 // pay a seller from the hot wallet. Resolves with the signature once confirmed; if confirmation is unclear,
 // waits until the blockhash expires before calling it failed, so an item is never refunded for a payout that landed.
-async function payOut(to, lamports, memo) {
+async function payOut(to, lamports, memo, from = payer) {
   const { blockhash, lastValidBlockHeight } = await conn.getLatestBlockhash("confirmed");
-  const tx = new W3.Transaction({ feePayer: payer.publicKey, blockhash, lastValidBlockHeight }).add(
-    W3.SystemProgram.transfer({ fromPubkey: payer.publicKey, toPubkey: new W3.PublicKey(to), lamports }),
+  const tx = new W3.Transaction({ feePayer: from.publicKey, blockhash, lastValidBlockHeight }).add(
+    W3.SystemProgram.transfer({ fromPubkey: from.publicKey, toPubkey: new W3.PublicKey(to), lamports }),
     new W3.TransactionInstruction({ keys: [], programId: new W3.PublicKey(MEMO_PROGRAM), data: Buffer.from(memo) }));
-  tx.sign(payer);
+  tx.sign(from);
   const sig = bs58().encode(tx.signature);
   await conn.sendRawTransaction(tx.serialize());          // throws before broadcast if the transfer would fail
   try {
@@ -376,26 +468,155 @@ async function wornBy(wallet) {
   return out;
 }
 
+const num = (v, d) => v === undefined || v === "" ? d : Number(v);
+// ---------------------------------------------------------------- the Gachi Jackpot
+// A share of every payment (packs, free-pack fees, shop buys) goes straight to the jackpot wallet in the same
+// transaction. Every pack pull has a chance to win it, scaled by what the pack cost; the winner takes WIN_SHARE of
+// the pot and the rest seeds the next one. The pot is the jackpot wallet's live balance (seed it by sending SOL there).
+const JP = { pct: num(ENV.JACKPOT_PCT, 5), perSol: num(ENV.JACKPOT_ODDS_PER_SOL, 0.01), share: num(ENV.JACKPOT_WIN_SHARE, 90),
+             min: lam(num(ENV.JACKPOT_MIN_SOL, 0.1)), keep: lam(0.002) };
+const jpKey = ENV.JACKPOT_SECRET ? W3.Keypair.fromSecretKey(decodeKey(ENV.JACKPOT_SECRET)) : null;
+const JACKPOT = { on: !!jpKey, address: jpKey ? jpKey.publicKey.toString() : null, cache: { at: 0, lamports: 0 }, last: null };
+const jpFile = path.join(DATA, "jackpot.json");
+try { JACKPOT.last = JSON.parse(fs.readFileSync(jpFile)).last || null; } catch {}
+async function jackpotPot(fresh = false) {
+  if (!JACKPOT.on) return 0;
+  if (!fresh && Date.now() - JACKPOT.cache.at < 20e3) return JACKPOT.cache.lamports;
+  const b = await conn.getBalance(jpKey.publicKey, "confirmed");
+  JACKPOT.cache = { at: Date.now(), lamports: Math.max(0, b - JP.keep) }; return JACKPOT.cache.lamports;
+}
+const potShare = lamports => JACKPOT.on ? Math.floor(lamports * JP.pct / 100) : 0;
+const jackpotChance = lamports => Math.min(1, lamports / W3.LAMPORTS_PER_SOL * JP.perSol);
+function jackpotRoll(wallet, lamports, nonce) {
+  if (!JACKPOT.on || crypto.randomInt(0, 1e9) / 1e9 >= jackpotChance(lamports)) return null;
+  return withLock("jackpot", async () => {
+    const pot = await jackpotPot(true); if (pot < JP.min) return null;
+    const win = Math.floor(pot * JP.share / 100);
+    const rec = { at: Date.now(), wallet, lamports: win, nonce };
+    try { rec.sig = await payOut(wallet, win, `GACHI-JACKPOT:${nonce}`, jpKey); }
+    catch (e) { rec.pending = true; rec.sig = e.pending || null; ledger({ kind: e.pending ? "jackpot-pending" : "jackpot-owed", ...rec }); }
+    JACKPOT.last = rec; JACKPOT.cache.at = 0;
+    fs.writeFileSync(jpFile, JSON.stringify({ last: rec })); ledger({ kind: "jackpot", ...rec });
+    return { lamports: win, sig: rec.sig || null, pending: !!rec.pending };
+  });
+}
+
+// ---------------------------------------------------------------- Gachi Drops: our own mint, through packs
+// The hit slot of a Gachi Drop mints a random unminted Gachi straight to the opener (the server key must be the
+// collection's update authority or update delegate, and pays ~0.003 SOL rent per mint), refunds the pack from the
+// payout wallet, or gives a Rare-or-better piece. Off unless GACHI_DROPS=1.
+let GACHI = { on: false, packs: [], free: null };
+function gachiConfig() {
+  const gp = (ITEMS && ITEMS.gachiPacks) || [], f = (ITEMS && ITEMS.gachiFree) || null;
+  const E = (k, n) => ENV[`GACHI_${k.toUpperCase()}_${n}`];
+  return { on: ENV.GACHI_DROPS === "1",
+    packs: gp.map(g => ({ ...g, sol: num(E(g.key, "SOL"), g.sol), nft: num(E(g.key, "NFT_PCT"), g.nft), refund: num(E(g.key, "REFUND_PCT"), g.refund) })),
+    free: f && { ...f, fee: num(ENV.GACHI_FREE_FEE_SOL, f.fee), nft: num(ENV.GACHI_FREE_NFT_PCT, f.nft), refund: num(ENV.GACHI_FREE_REFUND_PCT, f.refund),
+                 sellable: ENV.GACHI_FREE_SELLABLE === "1" } };
+}
+const packByKey = k => (GACHI.packs || []).find(p => p.key === k) || ITEMS.packs.find(p => p.key === k);
+const SUPPLY = Number(ENV.GACHI_SUPPLY || 500), RESERVED = Number(ENV.GACHI_RESERVED_FIRST || 0);   // the first N stay with the team
+const mintFile = path.join(DATA, "mints.json");
+let MINTS = { minted: {} };
+try { MINTS = JSON.parse(fs.readFileSync(mintFile)); } catch {}
+const saveMints = () => { fs.mkdirSync(DATA, { recursive: true }); fs.writeFileSync(mintFile + ".tmp", JSON.stringify(MINTS)); fs.renameSync(mintFile + ".tmp", mintFile); };
+const supplyLeft = () => { let n = 0; for (let i = RESERVED; i < SUPPLY; i++) if (!MINTS.minted[i]) n++; return n; };
+const mintReady = () => !!(ENV.UPDATE_SECRET && ENV.COLLECTION && ENV.META_BASE);
+const gachiCard = idx => ({ idx, name: `Gachi #${idx + 1}`, thumb: `t/${idx}.webp` });
+
+async function sendMint(idx) {
+  const m = MINTS.minted[idx], { umi, mpl } = await chain(), U = mpl.U;
+  const asset = U.createSignerFromKeypair(umi, umi.eddsa.createKeypairFromSecretKey(bs58().decode(m.assetKey)));
+  try { await mpl.fetchAsset(umi, asset.publicKey); m.status = "done"; saveMints(); return; } catch {}       // an earlier try already landed
+  const coll = await mpl.fetchCollection(umi, U.publicKey(ENV.COLLECTION));
+  await mpl.create(umi, { asset, collection: coll, name: `Gachi #${idx + 1}`, uri: `${ENV.META_BASE.replace(/\/$/, "")}/${idx}.json`,
+                          owner: U.publicKey(m.wallet) }).sendAndConfirm(umi);
+  m.status = "done"; m.asset = asset.publicKey.toString(); delete m.err; saveMints();
+}
+function mintTo(wallet, paySig) {
+  return withLock("mint", async () => {
+    const open = []; for (let i = RESERVED; i < SUPPLY; i++) if (!MINTS.minted[i]) open.push(i);
+    if (!open.length) return null;
+    const idx = open[crypto.randomInt(0, open.length)], { umi } = await chain(), kp = umi.eddsa.generateKeypair();
+    MINTS.minted[idx] = { wallet, pay: paySig, at: Date.now(), status: "minting", assetKey: bs58().encode(kp.secretKey), asset: kp.publicKey.toString() };
+    saveMints();
+    try { await sendMint(idx); return { ...gachiCard(idx), asset: MINTS.minted[idx].asset }; }
+    catch (e) { MINTS.minted[idx].status = "retry"; MINTS.minted[idx].err = String(e.message || e).slice(0, 200); saveMints();
+                return { ...gachiCard(idx), asset: MINTS.minted[idx].asset, pending: true }; }
+  });
+}
+setInterval(() => {                                                   // finish mints that didn't confirm the first time
+  for (const [idx, m] of Object.entries(MINTS.minted)) if (m.status === "retry")
+    withLock("mint", () => sendMint(Number(idx)).catch(e => { m.err = String(e.message || e).slice(0, 200); saveMints(); }));
+}, 120e3).unref();
+
+async function refundTo(wallet, lamports, nonce) {
+  if (!payer) { ledger({ kind: "refund-owed", wallet, lamports, nonce }); return { lamports, pending: true }; }
+  try {
+    const float = await conn.getBalance(payer.publicKey, "confirmed");
+    if (float < lamports + RESERVE) { ledger({ kind: "refund-owed", wallet, lamports, nonce }); return { lamports, pending: true }; }
+    return { lamports, sig: await payOut(wallet, lamports, `GACHI-REFUND:${nonce}`) };
+  } catch (e) {
+    ledger({ kind: e.pending ? "refund-pending" : "refund-owed", wallet, lamports, nonce, sig: e.pending || null });
+    return { lamports, pending: true, sig: e.pending || null };
+  }
+}
+
+// community codes: free Gachi Drops that cost only the fee. data/codes.json, managed with tools/codes.js
+const codesFile = path.join(DATA, "codes.json");
+const readCodes = () => { try { return JSON.parse(fs.readFileSync(codesFile)); } catch { return {}; } };
+function codeCheck(raw, wallet) {
+  const code = raw.trim().toUpperCase(), c = readCodes()[code];
+  if (!c) throw new Error("That code isn't valid.");
+  if (c.expires && Date.now() > c.expires) throw new Error("That code has expired.");
+  if (c.wallets && c.wallets.length && !c.wallets.includes(wallet)) throw new Error("That code is for another community's wallets.");
+  const live = [...quotes.values()].filter(q => q.code === code && q.exp > Date.now());
+  const total = Object.values(c.used || {}).reduce((a, b) => a + b, 0) + live.length;
+  const mine = ((c.used || {})[wallet] || 0) + live.filter(q => q.wallet === wallet).length;
+  if (total >= c.uses) throw new Error("Every free pack on that code has been opened.");
+  if (mine >= (c.perWallet || 1)) throw new Error("You've opened all your free packs on that code.");
+  return { code };
+}
+function codeUse(code, wallet) {
+  const all = readCodes(), c = all[code]; if (!c) return;
+  c.used = c.used || {}; c.used[wallet] = (c.used[wallet] || 0) + 1;
+  fs.writeFileSync(codesFile + ".tmp", JSON.stringify(all, null, 1)); fs.renameSync(codesFile + ".tmp", codesFile);
+}
+
 module.exports = (app) => {
-  try { loadItems(); } catch (e) { console.warn("items.json missing; packs disabled"); }
+  try { loadItems(); GACHI = gachiConfig(); } catch (e) { console.warn("items.json missing; packs disabled"); }
   try { load(); } catch (e) { console.warn("wardrobe assets missing; Studio saves disabled until public/w is deployed"); }
   app.use("/u", express.static(path.join(DATA, "u"), { maxAge: "1d" }));
 
   app.get("/api/config", (_, res) => res.json({ enabled: !!(M && ITEMS && ENV.TREASURY && ENV.COLLECTION), rpc: RPC,
     packs: ITEMS ? ITEMS.packs : [],
+    gachi: GACHI.packs.length ? { on: GACHI.on && mintReady(), packs: GACHI.packs, free: GACHI.free, supply: SUPPLY - RESERVED, left: supplyLeft() } : null,
     market: ITEMS && ITEMS.market ? { ...ITEMS.market, buy: !!ENV.TREASURY, sell: !!(payer && ENV.TREASURY) } : null }));
 
-  app.get("/api/closet", (req, res) => { const c = closet(String(req.query.wallet || "")); res.json({ items: c.items, inv: c.inv, pulls: c.pulls.slice(-20) }); });
+  app.get("/api/jackpot", async (_, res) => {
+    try { res.json({ on: JACKPOT.on, lamports: await jackpotPot(), address: JACKPOT.address, pct: JP.pct, perSol: JP.perSol, share: JP.share,
+                     last: JACKPOT.last && { at: JACKPOT.last.at, lamports: JACKPOT.last.lamports, wallet: JACKPOT.last.wallet.slice(0, 4) + "…" + JACKPOT.last.wallet.slice(-4) } }); }
+    catch { res.json({ on: JACKPOT.on, lamports: JACKPOT.cache.lamports, address: JACKPOT.address, pct: JP.pct, perSol: JP.perSol, share: JP.share }); }
+  });
+
+  app.get("/api/closet", (req, res) => { const c = closet(String(req.query.wallet || "")); res.json({ items: c.items, inv: c.inv, lock: c.lock || {}, pulls: c.pulls.slice(-20) }); });
 
   app.post("/api/pack/quote", (req, res) => {
     try {
       if (!ENV.TREASURY || !ITEMS) throw new Error("Packs aren't open yet.");
-      const pack = ITEMS.packs.find(p => p.key === req.body.pack); if (!pack) throw new Error("Unknown pack.");
+      const pack = packByKey(req.body.pack); if (!pack) throw new Error("Unknown pack.");
+      if (pack.kind === "gachi" && !(GACHI.on && mintReady())) throw new Error("Gachi Drops aren't open yet.");
       const wallet = String(req.body.wallet); new W3.PublicKey(wallet);
+      let free = null;
+      if (req.body.code) {
+        if (!GACHI.free || pack.key !== GACHI.free.pack) throw new Error("Codes open free Spark Drops.");
+        free = codeCheck(String(req.body.code), wallet);
+      }
       const nonce = crypto.randomBytes(9).toString("base64url");
-      const lamports = Math.round(pack.sol * W3.LAMPORTS_PER_SOL);
-      quotes.set(nonce, { kind: "pack", pack: pack.key, wallet, lamports, exp: Date.now() + 15 * 60e3 });
-      res.json({ nonce, lamports, treasury: ENV.TREASURY, memo: `GACHI:${nonce}` });
+      const lamports = lam(free ? GACHI.free.fee : pack.sol);
+      const pot = potShare(lamports);
+      quotes.set(nonce, { kind: "pack", pack: pack.key, wallet, lamports, pot, code: free ? free.code : null, exp: Date.now() + 15 * 60e3 });
+      res.json({ nonce, lamports, treasury: ENV.TREASURY, memo: `GACHI:${nonce}`, free: !!free, jackpot: pot ? { to: JACKPOT.address, lamports: pot } : null });
     } catch (e) { res.status(400).json({ error: e.message }); }
   });
 
@@ -408,15 +629,31 @@ module.exports = (app) => {
       busy.add(signature);
       await verifyPayment(q, nonce, wallet, signature);
       claim(signature); quotes.delete(nonce);
+      const pack = packByKey(q.pack);
+      if (q.code) codeUse(q.code, wallet);
+      const free = !!q.code;
+      // the Gachi Drop's hit slot: a Gachi NFT, your SOL back, or a Rare-or-better piece
+      let outcome = "item";
+      if (pack.kind === "gachi") {
+        const o = free ? GACHI.free : pack, x = crypto.randomInt(0, 1e6) / 1e4;
+        if (x < o.nft && mintReady() && supplyLeft() > 0) outcome = "nft";
+        else if (x < o.nft + o.refund) outcome = "refund";
+      }
       const pulled = await withLock(wallet, () => {
         const c = closet(wallet);
-        const got = rollPack(ITEMS.packs.find(p => p.key === q.pack), new Set(c.items));
-        for (const g of got) c.inv[g.id] = (c.inv[g.id] || 0) + 1;
-        c.pulls.push({ at: Date.now(), pack: q.pack, sig: signature, items: got.map(p => p.id) }); saveCloset(wallet, c);
-        return got.map(g => ({ ...g, count: c.inv[g.id] }));
+        const got = rollSlots(pack, new Set(c.items), outcome === "item");
+        c.lock = c.lock || {};
+        for (const g of got) { c.inv[g.id] = (c.inv[g.id] || 0) + 1; if (free && !GACHI.free.sellable) c.lock[g.id] = (c.lock[g.id] || 0) + 1; }
+        c.pulls.push({ at: Date.now(), pack: q.pack, sig: signature, items: got.map(p => p.id), outcome, free }); saveCloset(wallet, c);
+        return got.map(g => ({ ...g, count: c.inv[g.id], locked: free && !GACHI.free.sellable }));
       });
-      ledger({ kind: "pack", wallet, pack: q.pack, lamports: q.lamports, sig: signature, items: pulled.map(p => p.id) });
-      res.json({ items: pulled });
+      const out = { items: pulled, outcome };
+      if (outcome === "nft") out.nft = await mintTo(wallet, signature);
+      if (outcome === "refund") out.refund = await refundTo(wallet, q.lamports, nonce);
+      const jp = await jackpotRoll(wallet, q.lamports, nonce); if (jp) out.jackpot = jp;
+      ledger({ kind: "pack", wallet, pack: q.pack, lamports: q.lamports, sig: signature, items: pulled.map(p => p.id), outcome, free,
+               nft: out.nft && out.nft.idx, refund: out.refund && out.refund.lamports, jackpot: out.jackpot && out.jackpot.lamports });
+      res.json(out);
     } catch (e) { res.status(400).json({ error: e.message }); }
     finally { busy.delete(signature); }
   });
@@ -428,8 +665,9 @@ module.exports = (app) => {
       const wallet = String(req.body.wallet); new W3.PublicKey(wallet);
       const item = String(req.body.item), pr = prices(item); if (!pr) throw new Error("Unknown piece.");
       const nonce = crypto.randomBytes(9).toString("base64url");
-      quotes.set(nonce, { kind: "buy", item, wallet, lamports: pr.buy, exp: Date.now() + 15 * 60e3 });
-      res.json({ nonce, lamports: pr.buy, treasury: ENV.TREASURY, memo: `GACHI:${nonce}` });
+      const pot = potShare(pr.buy);
+      quotes.set(nonce, { kind: "buy", item, wallet, lamports: pr.buy, pot, exp: Date.now() + 15 * 60e3 });
+      res.json({ nonce, lamports: pr.buy, treasury: ENV.TREASURY, memo: `GACHI:${nonce}`, jackpot: pot ? { to: JACKPOT.address, lamports: pot } : null });
     } catch (e) { res.status(400).json({ error: e.message }); }
   });
 
@@ -475,8 +713,9 @@ module.exports = (app) => {
       sellNonces.delete(nonce);
       if (!nacl.sign.detached.verify(new TextEncoder().encode(n.message), Uint8Array.from(Buffer.from(String(signature), "base64")), bs58().decode(wallet))) throw new Error("Signature check failed.");
       const out = await withLock(wallet, async () => {
-        const c = closet(wallet), have = c.inv[n.item] || 0;
+        const c = closet(wallet), have = c.inv[n.item] || 0, locked = (c.lock || {})[n.item] || 0;
         if (have < 1) throw new Error("That piece isn't in your closet.");
+        if (have - locked < 1) throw new Error("Pieces from free packs stay in your closet: you can wear them, but they can't be sold back.");
         if (have === 1) {
           let worn; try { worn = await wornBy(wallet); } catch { throw new Error("Couldn't check your Gachis. Please try again."); }
           if (worn.has(n.item)) throw new Error("One of your Gachis is wearing your only copy. Restyle it first, then sell.");
@@ -512,7 +751,7 @@ module.exports = (app) => {
     const rel = `${asset}/model-${key}.glb`, file = path.join(DATA, "u", rel);
     if (!fs.existsSync(file)) {
       if (!building.has(file)) building.set(file, (async () => {
-        const buf = await MODEL.buildModel(cfg, { name, tintHex: TINTS[cfg.tint] || null, frames: timeline(cfg), motionName: MOTIONS[cfg.motion] });
+        const buf = await MODEL.buildModel(cfg, { name, tintHex: TINTS[cfg.tint] || null, frames: timeline(cfg), motionName: MOTIONS[cfg.motion], pose: cfg.pose });
         fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file + ".tmp", buf); fs.renameSync(file + ".tmp", file);
       })().finally(() => building.delete(file)));
       await building.get(file);
@@ -613,4 +852,5 @@ module.exports = (app) => {
 };
 module.exports.validate = (c) => { load(); return validate(c); };
 module.exports.renderAll = async (c, d) => { load(); return renderAll(validate(c), d); };
-module.exports._test = { rollPack, items: () => { loadItems(); return ITEMS; } };
+module.exports._test = { rollSlots, items: () => { loadItems(); return ITEMS; }, timeline: c => { load(); return timeline(c); },
+  charPng: async c => { load(); const cf = validate(c); const parts = await charParts(cf); return charBuf(cf, parts, { e: cf.expr, w: cf.expr === "Neutral" ? 0 : 100 }); } };

@@ -1,4 +1,4 @@
-// GACHI: pack machine, capsule reveal, wallet + closet, free signed equip.
+// GACHI: pack shelf, tear-and-flip card opening, Gachi Drops + jackpot, wallet + closet, free signed equip.
 (() => {
 const $ = s => document.querySelector(s);
 const esc = v => String(v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -9,20 +9,24 @@ const wait = ms => new Promise(r => setTimeout(r, calm ? 0 : ms));
 let cfg = { enabled: false, packs: [] }, IT = null, wallet = null, mine = [], chosen = null, tier = "street", lastPull = [], market = null, focus = null;
 window.gachiCloset = new Set();
 window.gachiInv = new Map();
+const lockN = new Map();                         // closet-only copies (free packs) per piece
 if (calm) for (const [sel, still] of [[".waver", "img/wave_still.webp"], [".peeker", "img/peek_still.webp"]]) { const el = $(sel); if (el) el.src = still; }          // piece id -> copies owned
 const setCount = (id, n) => { if (n > 0) { window.gachiInv.set(id, n); window.gachiCloset.add(id); } else { window.gachiInv.delete(id); window.gachiCloset.delete(id); } };
 const sol = l => (l / 1e9).toFixed(5).replace(/0+$/, "").replace(/\.$/, "");
+const sellRate = () => market.sellRate || 1 - market.fee;
 const priceOf = id => { const it = IT.byId.get(id), v = market.value[it.rarity], f = market.fee;
-  return { buy: Math.round(v * (1 + f) * 1e9), sell: Math.round(v * (1 - f) * 1e9) }; };
+  return { buy: Math.round(v * (1 + f) * 1e9), sell: Math.round(v * sellRate() * 1e9) }; };
 const post = (u, b) => fetch(u, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) }).then(r => r.json());
 
 // pay a server quote in SOL (transfer to the treasury + the quote's memo); returns the confirmed signature
 async function payQuote(q, note) {
   const W3 = window.solanaWeb3, prov = provider();
   const conn = new W3.Connection(cfg.rpc, "confirmed"), from = new W3.PublicKey(wallet);
-  const tx = new W3.Transaction().add(
-    W3.SystemProgram.transfer({ fromPubkey: from, toPubkey: new W3.PublicKey(q.treasury), lamports: q.lamports }),
-    new W3.TransactionInstruction({ keys: [], programId: new W3.PublicKey(MEMO), data: new TextEncoder().encode(q.memo) }));
+  // the jackpot's share goes straight to the jackpot wallet in the same transaction
+  const pot = q.jackpot && q.jackpot.lamports ? q.jackpot.lamports : 0;
+  const tx = new W3.Transaction().add(W3.SystemProgram.transfer({ fromPubkey: from, toPubkey: new W3.PublicKey(q.treasury), lamports: q.lamports - pot }));
+  if (pot) tx.add(W3.SystemProgram.transfer({ fromPubkey: from, toPubkey: new W3.PublicKey(q.jackpot.to), lamports: pot }));
+  tx.add(new W3.TransactionInstruction({ keys: [], programId: new W3.PublicKey(MEMO), data: new TextEncoder().encode(q.memo) }));
   tx.feePayer = from; tx.recentBlockhash = (await conn.getLatestBlockhash()).blockhash;
   note("Approve the payment in your wallet.");
   const { signature } = await prov.signAndSendTransaction(tx);
@@ -33,96 +37,246 @@ async function payQuote(q, note) {
 const provider = () => window.phantom?.solana || window.solflare || window.solana || null;
 const status = t => { $("#status").textContent = t; };
 
-// ---------------------------------------------------------------- machine + tiers
-function drawDome() {      // preload the reveal capsules for each tier
-  for (const p of cfg.packs) for (const h of ["top", "bot"]) { const i = new Image(); i.src = `img/cap_${p.key}_${h}.webp`; }
-}
+// ---------------------------------------------------------------- packs
+const GROUPS = () => [["Win a Gachi", gachiPacks()], ["Item packs", cfg.packs]];
+const gachiPacks = () => (cfg.gachi && cfg.gachi.packs) || IT.gachiPacks || [];
+const packOf = k => gachiPacks().find(p => p.key === k) || cfg.packs.find(p => p.key === k);
+const isDrop = p => p && p.kind === "gachi";
+const liveFor = p => cfg.enabled && wallet && (!isDrop(p) || (cfg.gachi && cfg.gachi.on));
+const KIND = { outfit: "Outfit", eyes: "Eyes", hair: "Hair", mask: "Mask", headgear: "Headgear", tint: "Dye", expr: "Face", motion: "Motion", pose: "Pose", bg: "Background", fx: "Effect" };
+let JPOT = { on: false, lamports: 0, perSol: 0.01 };
+
 function drawTiers() {
-  $("#tiers").innerHTML = cfg.packs.map(p => `<button type="button" class="tier" role="radio" aria-checked="${p.key === tier}" data-tier="${p.key}" style="--c:${p.color}">` +
-    `<span class="cap" style="background-image:url('img/cap_${p.key}.webp')"></span>${esc(p.name)}<small>${p.sol} SOL</small></button>`).join("");
-  const p = cfg.packs.find(x => x.key === tier);
-  $("#tierName").textContent = p.name;
-  $("#tierInfo").textContent = `${p.sol} SOL`;
-  $("#tierMore").textContent = `${p.items} items, ${p.floor.toLowerCase()} or better guaranteed`;
-  $("#pullBtn").textContent = cfg.enabled && wallet ? `Pull for ${p.sol} SOL` : "Try a demo pull";
+  $("#tiers").innerHTML = GROUPS().map(([label, list]) => `<div class="pgroup"><span>${esc(label)}</span><div class="prow">` + list.map(p =>
+    `<button type="button" class="pkb${isDrop(p) ? " drop" : ""}" role="radio" aria-checked="${p.key === tier}" data-tier="${p.key}">` +
+    `<img src="img/pack_${p.key}.webp" alt="" loading="lazy" decoding="async">${esc(p.name.replace(" Drop", ""))}<small>${p.sol} SOL</small></button>`).join("") + `</div></div>`).join("");
+  const p = packOf(tier);
+  $("#bigPackImg").src = `img/pack_${p.key}.webp`;
+  $("#bigPack").setAttribute("aria-label", `Open a ${p.name}${/pack|drop/i.test(p.name) ? "" : " pack"}`);
+  $("#tierMore").textContent = isDrop(p)
+    ? `${p.cards} cards. The last one is a Gachi NFT (${p.nft}%), your SOL back (${p.refund}%) or a ${p.floor.toLowerCase()}-or-better piece.` + (cfg.gachi && cfg.gachi.left != null ? ` ${cfg.gachi.left} Gachis left.` : "")
+    : `${p.cards} cards. The last one is ${p.floor.toLowerCase()} or better.`;
+  const free = cfg.gachi && cfg.gachi.free;
+  $("#codeRow").hidden = !(free && p.key === free.pack);
+  const code = $("#code").value.trim();
+  $("#pullBtn").textContent = liveFor(p) ? (code && !$("#codeRow").hidden ? `Open free for ${free.fee} SOL fee` : `Open for ${p.sol} SOL`) : "Open a demo pack";
 }
 function drawOdds() {
-  $("#oddsGrid").innerHTML = cfg.packs.map(p => `<article class="pk"><header><span class="cap" style="background-image:url('img/cap_${p.key}.webp')"></span><h3>${esc(p.name)}</h3></header>` +
-    `<p class="meta">${p.sol} SOL, ${p.items} items</p><ul>${IT.rarities.map((r, i) => `<li><span><i style="--g:${RV[i]}"></i>${r}</span><span>${p.odds[i]}%</span></li>`).join("")}</ul>` +
-    `<p class="g">First item: ${p.floor.toLowerCase()} or better.</p></article>`).join("");
+  const row = (o, i) => `<li><span><i style="--g:${RV[i]}"></i>${IT.rarities[i]}</span><span>${o}%</span></li>`;
+  const hitRows = p => p.hit.map((o, i) => o ? row(o, i) : "").join("");
+  const jp = p => JPOT.on ? `<p class="g">Jackpot chance: 1 in ${Math.round(1 / (p.sol * JPOT.perSol)).toLocaleString()}.</p>` : "";
+  $("#oddsGrid").innerHTML = [...gachiPacks(), ...cfg.packs].map(p => `<article class="pk"><header><img class="pkimg" src="img/pack_${p.key}.webp" alt="" loading="lazy"><h3>${esc(p.name)}</h3></header>` +
+    `<p class="meta">${p.sol} SOL, ${p.cards} cards</p>` +
+    (isDrop(p) ? `<p class="meta">Last card: Gachi NFT ${p.nft}%, SOL back ${p.refund}%, otherwise:</p><ul>${hitRows(p)}</ul>`
+               : `<p class="meta">Last card:</p><ul>${hitRows(p)}</ul>`) +
+    `<p class="meta" style="margin-top:10px">Other cards:</p><ul>${p.filler.map((o, i) => o ? row(o, i) : "").join("")}</ul>${jp(p)}</article>`).join("") +
+    (cfg.gachi && cfg.gachi.free ? `<article class="pk"><header><img class="pkimg" src="img/pack_${cfg.gachi.free.pack}.webp" alt="" loading="lazy"><h3>Free community pack</h3></header>` +
+      `<p class="meta">${cfg.gachi.free.fee} SOL fee with a code</p><p class="meta">Last card: Gachi NFT ${cfg.gachi.free.nft}%, fee back ${cfg.gachi.free.refund}%, otherwise as a Spark Drop.</p>` +
+      `<p class="g">Pieces from free packs can be worn but not sold back.</p></article>` : "");
   if (market) $("#market").innerHTML = IT.rarities.map((r, i) => { const v = market.value[r], f = market.fee;
-    return `<div style="--g:${RV[i]}"><b>${r}</b><span><i>Sell back</i>${sol(Math.round(v * (1 - f) * 1e9))} SOL</span><span><i>Buy</i>${sol(Math.round(v * (1 + f) * 1e9))} SOL</span></div>`; }).join("");
+    return `<div style="--g:${RV[i]}"><b>${r}</b><span><i>Sell back</i>${sol(Math.round(v * sellRate() * 1e9))} SOL</span><span><i>Buy</i>${sol(Math.round(v * (1 + f) * 1e9))} SOL</span></div>`; }).join("");
 }
 $("#tiers").addEventListener("click", e => { const b = e.target.closest("[data-tier]"); if (!b) return; tier = b.dataset.tier; drawTiers(); });
 $("#tiers").addEventListener("keydown", e => {
   if (!["ArrowLeft", "ArrowRight"].includes(e.key)) return;
-  const i = cfg.packs.findIndex(p => p.key === tier), n = cfg.packs.length;
-  tier = cfg.packs[(i + (e.key === "ArrowRight" ? 1 : n - 1)) % n].key; drawTiers(); $(`[data-tier="${tier}"]`).focus();
+  const all = [...gachiPacks(), ...cfg.packs], i = all.findIndex(p => p.key === tier), n = all.length;
+  tier = all[(i + (e.key === "ArrowRight" ? 1 : n - 1)) % n].key; drawTiers(); $(`[data-tier="${tier}"]`).focus();
 });
+$("#code").addEventListener("input", drawTiers);
+// the showcase pack tilts toward the pointer, with a foil glint
+$("#bigPack").addEventListener("pointermove", e => {
+  const r = e.currentTarget.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+  e.currentTarget.style.setProperty("--ry", `${(x - .5) * 18}deg`); e.currentTarget.style.setProperty("--rx", `${(.5 - y) * 14}deg`);
+  e.currentTarget.querySelector(".shine").style.setProperty("--sx", `${x * 100}%`);
+});
+$("#bigPack").addEventListener("pointerleave", e => { e.currentTarget.style.setProperty("--ry", "0deg"); e.currentTarget.style.setProperty("--rx", "0deg"); });
+$("#bigPack").addEventListener("click", () => pull());
+
+async function jackpotTick() {
+  try { const j = await fetch("/api/jackpot").then(r => r.json()); JPOT = { ...JPOT, ...j }; } catch {}
+  $("#jackpot").hidden = !JPOT.on;
+  if (JPOT.on) { $("#jpAmt").textContent = `${sol(JPOT.lamports)} SOL`;
+    $("#jpOdds").textContent = JPOT.last ? `Last hit: ${sol(JPOT.last.lamports)} SOL` : "Every pull has a shot"; }
+}
 
 // ---------------------------------------------------------------- pulling
-function demoRoll(p) {     // same rules as the server, for the pre-mint demo
-  const R = IT.rarities, out = [];
-  const pickR = min => { const w = p.odds.map((o, i) => i >= min ? o : 0), t = w.reduce((a, b) => a + b, 0); let x = Math.random() * t;
-    for (let i = 0; i < w.length; i++) if ((x -= w[i]) < 0) return R[i]; return R[4]; };
-  for (let k = 0; k < p.items; k++) { const r = pickR(k ? 0 : R.indexOf(p.floor)); const pool = IT.items.filter(i => i.rarity === r);
-    const it = pool[Math.floor(Math.random() * pool.length)]; out.push({ id: it.id, dupe: window.gachiCloset.has(it.id) }); }
+const pickR = odds => { const t = odds.reduce((a, b) => a + b, 0); let x = Math.random() * t;
+  for (let i = 0; i < odds.length; i++) if ((x -= odds[i]) < 0) return IT.rarities[i]; return IT.rarities[4]; };
+const pickI = r => { const pool = IT.items.filter(i => i.rarity === r); const it = pool[Math.floor(Math.random() * pool.length)]; return { id: it.id, dupe: window.gachiCloset.has(it.id) }; };
+function demoRoll(p) {     // same rules as the server, for the pre-launch demo
+  const rank = g => IT.rarities.indexOf(IT.byId.get(g.id).rarity);
+  const fill = []; for (let k = 0; k < p.cards - 1; k++) fill.push(pickI(pickR(p.filler)));
+  fill.sort((a, b) => rank(a) - rank(b));
+  let outcome = "item";
+  if (isDrop(p)) { const x = Math.random() * 100; outcome = x < p.nft ? "nft" : x < p.nft + p.refund ? "refund" : "item"; }
+  const out = { items: outcome === "item" ? [...fill, pickI(pickR(p.hit))] : fill, outcome };
+  if (outcome === "nft") { const idx = Math.floor(Math.random() * 500); out.nft = { idx, name: `Gachi #${idx + 1}`, thumb: `t/${idx}.webp` }; }
+  if (outcome === "refund") out.refund = { lamports: Math.round(p.sol * 1e9) };
+  if (Math.random() < p.sol * (JPOT.perSol || .01)) out.jackpot = { lamports: JPOT.lamports || 5e8 };
   return out;
 }
 
 async function pull() {
-  const p = cfg.packs.find(x => x.key === tier);
+  const p = packOf(tier), code = !$("#codeRow").hidden ? $("#code").value.trim() : "";
   $("#pullBtn").disabled = true; $("#pullNote").textContent = "";
   try {
-    let got, demo = !(cfg.enabled && wallet);
-    if (demo) got = demoRoll(p);
+    let r, demo = !liveFor(p);
+    if (demo) r = demoRoll(p);
     else {
       $("#pullNote").textContent = "Getting your pack ready…";
-      const q = await post("/api/pack/quote", { wallet, pack: tier });
+      const q = await post("/api/pack/quote", { wallet, pack: p.key, code: code || undefined });
       if (q.error) throw new Error(q.error);
       const signature = await payQuote(q, t => { $("#pullNote").textContent = t; });
-      $("#pullNote").textContent = "Turning the crank…";
-      const r = await post("/api/pack/open", { wallet, signature, nonce: q.nonce });
+      $("#pullNote").textContent = "Sealing your pack…";
+      r = await post("/api/pack/open", { wallet, signature, nonce: q.nonce });
       if (r.error) throw new Error(r.error);
-      got = r.items;
     }
-    for (const g of got) setCount(g.id, g.count || (window.gachiInv.get(g.id) || 0) + 1);
+    for (const g of r.items) { setCount(g.id, g.count || (window.gachiInv.get(g.id) || 0) + 1); if (g.locked) lockN.set(g.id, (lockN.get(g.id) || 0) + 1); }
     drawPiece();
-    lastPull = got.map(g => g.id);
-    await reveal(p, got, demo);
+    lastPull = r.items.map(g => g.id);
+    $("#pullNote").textContent = demo ? "Demo pack: just for fun until packs open. The pieces are unlocked in the closet for this visit." : "Added to your closet.";
+    await openStage(p, r, demo);
     window.dukStudio && window.dukStudio.refresh();
-    $("#pullNote").textContent = demo ? "Demo pull: just for fun until packs open. Your items are unlocked in the closet for this visit." : "Added to your closet.";
-  } catch (e) { $("#pullNote").textContent = "That pull didn't go through: " + (e.message || e); }
+    jackpotTick();
+  } catch (e) { $("#pullNote").textContent = "That pack didn't open: " + (e.message || e); }
   $("#pullBtn").disabled = false;
 }
 
-async function reveal(p, got, demo) {
-  const m = $("#machine"), rv = $("#rv"), dlg = $("#reveal");
-  $("#dropTop").src = $("#capTop").src = `img/cap_${p.key}_top.webp`; $("#dropBot").src = $("#capBot").src = `img/cap_${p.key}_bot.webp`;
-  const best = Math.max(...got.map(g => IT.rarities.indexOf(IT.byId.get(g.id).rarity)));
-  // 1. crank turns and the machine rocks, 2. a capsule drops into the tray
-  m.classList.remove("shake", "spin", "drop-go"); void m.offsetWidth;
-  m.classList.add("shake", "spin"); await wait(800);
-  m.classList.remove("shake", "spin"); m.classList.add("drop-go"); await wait(850);
-  // 3. the capsule jumps to the middle of the screen, rattles, then cracks open with a flash in the best pull's colour
-  rv.className = "rv"; rv.style.setProperty("--g", RV[best]);
-  $("#revealTitle").textContent = `${p.name} pack${demo ? " (demo)" : ""}`;
-  $("#cards").innerHTML = got.map((g, i) => {
-    const it = IT.byId.get(g.id), r = IT.rarities.indexOf(it.rarity);
-    const src = it.thumb && it.thumb.startsWith("w/p/") ? it.thumb.replace("w/p/", "w/f/") : it.thumb;   // full-size art on the cards
-    const pic = src ? `style="background-image:url('${src}')"` : "";
-    return `<div class="card r${r}" style="--g:${RV[r]};transition-delay:${calm ? 0 : 120 + i * 140}ms"><div class="pic" ${pic}>${src ? "" : esc(it.label)}</div>` +
-      `<div class="nm">${esc(it.label)}</div><span class="chip">${it.rarity}${g.dupe ? ", dupe" : ""}</span>` +
-      (market && market.sell && !demo ? `<button type="button" class="mini" data-sell="${esc(g.id)}">Sell ${sol(priceOf(g.id).sell)} SOL</button>` : "") + `</div>`;
-  }).join("");
-  for (const g of got) { const it = IT.byId.get(g.id); if (it.thumb && it.thumb.startsWith("w/p/")) { const i = new Image(); i.src = it.thumb.replace("w/p/", "w/f/"); } }
-  try { dlg.showModal(); } catch { dlg.setAttribute("open", ""); }
-  void rv.offsetWidth; rv.classList.add("in"); await wait(450);
-  m.classList.remove("drop-go");
-  rv.classList.replace("in", "shake"); await wait(900);
-  rv.classList.remove("shake"); rv.classList.add("open"); await wait(320);
-  $("#revealTitle").textContent = best === 4 ? "LEGENDARY!" : best === 3 ? "Epic pull!" : best === 2 ? "Rare pull!" : "Nice pull!";
-  rv.classList.add("done");
+// ---------------------------------------------------------------- the opening: tear, then flip the cards one by one
+const TEAR = 8.4;                     // % from the top: the dashed tear line on the wrapper
+const zig = (y, n = 26, a = .9) => Array.from({ length: n + 1 }, (_, i) => `${(i / n * 100).toFixed(2)}% ${(y + (i % 2 ? a : -a)).toFixed(2)}%`);
+const TOP_CLIP = `polygon(0 0,100% 0,${zig(TEAR).reverse().join(",")})`, BODY_CLIP = `polygon(${zig(TEAR).join(",")},100% 100%,0 100%)`;
+let OP = null;
+
+function cardHTML(c, i) {
+  if (c.type === "nft") return `<div class="tc nft" style="--g:#ffc400;--i:${i}"><div class="tc-in"><div class="tc-back"></div><div class="tc-front">` +
+    `<header><span class="nm">${esc(c.name)}</span><span class="gem">★★★★★</span></header><div class="art full"><img src="${esc(c.thumb)}" alt="${esc(c.name)}"></div>` +
+    `<footer><span>Gachi NFT</span><span class="rar">${c.pending ? "Minting…" : c.demo ? "Demo" : "Yours"}</span></footer><i class="holo"></i><i class="sparkle"></i></div></div></div>`;
+  if (c.type === "refund") return `<div class="tc refund" style="--g:#2ee59d;--i:${i}"><div class="tc-in"><div class="tc-back"></div><div class="tc-front">` +
+    `<header><span class="nm">SOL back</span></header><div class="art bigtext">${sol(c.lamports)}<small>SOL</small></div>` +
+    `<footer><span>${c.pending ? "On its way" : c.demo ? "Demo" : "Sent to your wallet"}</span></footer><i class="holo"></i></div></div></div>`;
+  if (c.type === "jackpot") return `<div class="tc jp" style="--g:#ff4fb8;--i:${i}"><div class="tc-in"><div class="tc-back"></div><div class="tc-front">` +
+    `<header><span class="nm">JACKPOT</span><span class="gem">★★★★★</span></header><div class="art bigtext">${sol(c.lamports)}<small>SOL</small></div>` +
+    `<footer><span>${c.pending ? "On its way" : c.demo ? "Demo" : "Sent to your wallet"}</span></footer><i class="holo"></i><i class="sparkle"></i></div></div></div>`;
+  const it = IT.byId.get(c.id), r = IT.rarities.indexOf(it.rarity), no = IT.items.indexOf(it) + 1;
+  const src = it.thumb && it.thumb.startsWith("w/p/") ? it.thumb.replace("w/p/", "w/f/") : it.thumb;
+  const art = src ? `<div class="art"><img src="${esc(src)}" alt=""></div>` : `<div class="art bigtext" style="font-size:calc(var(--cw) * .085)">${esc(it.label)}</div>`;
+  return `<div class="tc r${r}" style="--g:${RV[r]};--i:${i}"><div class="tc-in"><div class="tc-back"></div><div class="tc-front">` +
+    `<header><span class="nm${it.label.length > 15 ? " long" : ""}">${esc(it.label.replace(/ (eyes|loop|face|pose|dye)$/, ""))}</span><span class="gem">${"★".repeat(r + 1)}</span></header>${art}` +
+    `<footer><span>${KIND[it.kind] || it.kind}</span><span class="rar">${it.rarity}</span><span class="no">${String(no).padStart(3, "0")}/${IT.items.length}</span></footer>` +
+    `<i class="holo"></i><i class="sparkle"></i></div></div></div>`;
+}
+const rankOf = c => c.type === "item" ? IT.rarities.indexOf(IT.byId.get(c.id).rarity) : 5;
+
+function openStage(p, r, demo) {
+  return new Promise(done => {
+    const cards = r.items.map(g => ({ type: "item", ...g }));
+    if (r.nft) cards.push({ type: "nft", ...r.nft, demo });
+    if (r.refund) cards.push({ type: "refund", ...r.refund, demo });
+    if (r.jackpot) cards.push({ type: "jackpot", ...r.jackpot, demo });
+    OP = { p, r, demo, cards, i: 0, flipped: false, done, busy: false };
+    const op = $("#op"), pk = $("#opPack"), deck = $("#deck");
+    op.style.setProperty("--glow", isDrop(p) ? "#ffc400" : p.color);
+    $("#revealTitle").textContent = `${p.name}${/pack|drop/i.test(p.name) ? "" : " pack"}${demo ? " (demo)" : ""}`;
+    $("#opBody").src = $("#opTopImg").src = `img/pack_${p.key}.webp`;
+    pk.querySelector(".top").style.clipPath = TOP_CLIP; pk.querySelector(".body").style.clipPath = BODY_CLIP;
+    pk.className = "opPack"; pk.hidden = false; pk.style.setProperty("--p", 0);
+    deck.innerHTML = cards.map(cardHTML).join(""); deck.className = "deck"; deck.removeAttribute("tabindex");
+    [...deck.children].forEach((el, k) => { el.style.zIndex = cards.length - k; el.classList.add("rise"); });
+    for (const c of cards) if (c.type === "item") { const it = IT.byId.get(c.id); if (it.thumb) { const im = new Image(); im.src = it.thumb.replace("w/p/", "w/f/"); } }
+    $("#cards").hidden = true; $("#doneBtns").hidden = true; $("#opBtns").hidden = false; $("#tearBtn").hidden = false; $("#skipBtn").hidden = true;
+    $("#opCount").textContent = "";
+    $("#opHint").textContent = "Swipe across the top to tear it open";
+    const dlg = $("#reveal"); try { dlg.showModal(); } catch { dlg.setAttribute("open", ""); }
+    pk.focus();
+  });
+}
+
+// drag along the tear line; let go past halfway and it rips
+(() => {
+  const pk = $("#opPack"); let start = null;
+  pk.addEventListener("pointerdown", e => { if (!OP || pk.classList.contains("torn")) return; start = { x: e.clientX, w: pk.getBoundingClientRect().width }; pk.setPointerCapture(e.pointerId); pk.style.animationPlayState = "paused"; });
+  pk.addEventListener("pointermove", e => {
+    if (!start) return;
+    const dx = e.clientX - start.x, p = Math.min(1, Math.abs(dx) / (start.w * .85));
+    pk.style.setProperty("--p", p.toFixed(3)); pk.style.setProperty("--dir", dx < 0 ? 1 : -1);
+    pk.style.setProperty("--hinge", dx < 0 ? "0%" : "100%"); pk.style.setProperty("--tl", dx < 0 ? `${(1 - p) * 100}%` : "0");
+  });
+  const up = () => { if (!start) return; start = null; pk.style.animationPlayState = "";
+    if (+pk.style.getPropertyValue("--p") > .5) tear(); else pk.style.setProperty("--p", 0); };
+  pk.addEventListener("pointerup", up); pk.addEventListener("pointercancel", up);
+  pk.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); autoTear(); } });
+})();
+function autoTear() {
+  const pk = $("#opPack"); if (!OP || pk.classList.contains("torn")) return;
+  if (calm) return tear();
+  pk.style.setProperty("--dir", -1); pk.style.setProperty("--hinge", "100%"); pk.style.setProperty("--tl", "0");
+  const t0 = performance.now(), step = t => { const p = Math.min(1, (t - t0) / 520); pk.style.setProperty("--p", p.toFixed(3)); p < 1 ? requestAnimationFrame(step) : tear(); };
+  requestAnimationFrame(step);
+}
+async function tear() {
+  const pk = $("#opPack"), deck = $("#deck"); if (pk.classList.contains("torn")) return;
+  pk.classList.add("torn"); $("#tearBtn").hidden = true; $("#opHint").textContent = "";
+  await wait(380);
+  pk.classList.add("shake"); await wait(260);
+  [...deck.children].reverse().forEach((el, k) => setTimeout(() => el.classList.replace("rise", "next"), calm ? 0 : k * 60));
+  pk.classList.add("out");
+  await wait(650);
+  pk.hidden = true; deck.classList.add("live"); deck.tabIndex = 0; deck.focus();
+  $("#skipBtn").hidden = false; count(); $("#opHint").textContent = "Tap the card to flip it";
+}
+const count = () => { $("#opCount").textContent = OP && OP.i < OP.cards.length ? `Card ${OP.i + 1} of ${OP.cards.length}` : ""; };
+
+function burst(color, n) {
+  if (calm) return;
+  const f = $("#flash"); f.style.setProperty("--g", color); f.classList.remove("go"); void f.offsetWidth; f.classList.add("go");
+  const cols = [color, "#fff", "#ffc400", "#ff4fb8", "#29b6ff"];
+  for (let k = 0; k < n; k++) {
+    const d = document.createElement("i"); d.className = "confetti"; const a = Math.random() * 6.283, s = 160 + Math.random() * 380;
+    d.style.cssText = `background:${cols[k % cols.length]};--x:${Math.cos(a) * s}px;--y:${Math.sin(a) * s - 120}px;--r:${Math.random() * 720 - 360}deg`;
+    $("#op").append(d); setTimeout(() => d.remove(), 1700);
+  }
+}
+async function tap() {
+  if (!OP || OP.busy || !$("#deck").classList.contains("live")) return;
+  OP.busy = true;
+  const el = $("#deck").children[OP.i], c = OP.cards[OP.i], rk = rankOf(c);
+  if (!OP.flipped) {
+    if (rk >= 2) { el.classList.add("charge"); await wait(rk >= 3 ? 700 : 420); el.classList.remove("charge"); }
+    el.classList.add("flip"); OP.flipped = true;
+    if (rk >= 3) burst(c.type === "item" ? RV[rk] : c.type === "refund" ? "#2ee59d" : "#ffc400", rk >= 4 ? 70 : 34);
+    $("#opHint").textContent = c.type === "nft" ? "A GACHI! It's yours." : c.type === "jackpot" ? "JACKPOT!" : c.type === "refund" ? "Your SOL is coming back." :
+      OP.i === OP.cards.length - 1 ? "That's the last card" : "Tap for the next card";
+    await wait(calm ? 0 : 520);
+  } else {
+    el.classList.add("gone"); OP.flipped = false; OP.i++; count();
+    await wait(calm ? 0 : 260);
+    if (OP.i >= OP.cards.length) summary();
+    else $("#opHint").textContent = "Tap the card to flip it";
+  }
+  OP.busy = false;
+}
+$("#deck").addEventListener("click", tap);
+$("#deck").addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); tap(); } });
+$("#deck").addEventListener("pointermove", e => {      // holo cards catch the light as you move
+  const el = e.target.closest(".tc.flip"); if (!el) return;
+  const r = el.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+  el.style.setProperty("--ry", `${(x - .5) * 16}deg`); el.style.setProperty("--rx", `${(.5 - y) * 12}deg`);
+  el.style.setProperty("--mx", `${x * 100}%`); el.style.setProperty("--my", `${y * 100}%`);
+});
+$("#tearBtn").addEventListener("click", autoTear);
+$("#skipBtn").addEventListener("click", () => { if (OP) summary(); });
+
+function summary() {
+  const best = Math.max(...OP.cards.map(rankOf)), live = !OP.demo && market && market.sell;
+  $("#deck").classList.remove("live"); $("#deck").innerHTML = ""; $("#opCount").textContent = "";
+  $("#opBtns").hidden = true; $("#doneBtns").hidden = false;
+  $("#cards").innerHTML = OP.cards.map((c, i) => `<div class="cell">${cardHTML(c, i).replace('class="tc ', 'class="tc flip ')}` +
+    (c.type === "item" && live ? (c.locked ? `<span class="lockd">Free pack: wear only</span>` : `<button type="button" class="mini" data-sell="${esc(c.id)}">Sell ${sol(priceOf(c.id).sell)} SOL</button>`) : "") + `</div>`).join("");
+  $("#cards").hidden = false;
+  $("#opHint").textContent = OP.cards.some(c => c.type === "jackpot") ? "You hit the jackpot!" : OP.cards.some(c => c.type === "nft") ? "You pulled a Gachi!" :
+    best === 4 ? "Legendary pull!" : best === 3 ? "Epic pull!" : best === 2 ? "Rare pull!" : "Nice pull!";
+  $("#tryOn").focus();
 }
 // ---------------------------------------------------------------- instant market: buy any piece, sell back instantly
 function drawPiece() {
@@ -135,8 +289,9 @@ function drawPiece() {
   $("#pcOwn").textContent = n ? `You own ${n}` : "Not in your closet";
   const live = !!wallet;
   $("#pcBuy").textContent = `Buy ${sol(pr.buy)} SOL`; $("#pcBuy").disabled = !(market.buy && live);
-  $("#pcSell").textContent = `Sell ${sol(pr.sell)} SOL`; $("#pcSell").disabled = !(market.sell && live && n > 0);
-  $("#pcHint").textContent = !market.buy ? "Buying and instant selling open with packs." : !live ? "Connect your wallet to buy or sell." : "";
+  const sellable = n - (lockN.get(focus) || 0);
+  $("#pcSell").textContent = `Sell ${sol(pr.sell)} SOL`; $("#pcSell").disabled = !(market.sell && live && sellable > 0);
+  $("#pcHint").textContent = !market.buy ? "Buying and instant selling open with packs." : !live ? "Connect your wallet to buy or sell." : n > 0 && sellable < 1 ? "Pieces from free packs can be worn but not sold back." : "";
 }
 async function buyPiece(id) {
   const btn = $("#pcBuy"); btn.disabled = true;
@@ -178,11 +333,14 @@ $("#cards").addEventListener("click", async e => {
   catch (err) { b.textContent = "Couldn't sell"; b.title = err.message || String(err); setTimeout(() => { b.disabled = false; b.textContent = `Sell ${sol(priceOf(b.dataset.sell).sell)} SOL`; }, 2500); }
 });
 
-const closeReveal = () => { try { $("#reveal").close(); } catch { $("#reveal").removeAttribute("open"); } };
+const closeReveal = () => { try { $("#reveal").close(); } catch { $("#reveal").removeAttribute("open"); }
+  if (OP) { const d = OP.done; OP = null; d(); } };
 $("#closeReveal").addEventListener("click", closeReveal);
+$("#opClose").addEventListener("click", closeReveal);
+$("#reveal").addEventListener("cancel", e => { e.preventDefault(); closeReveal(); });
+$("#again").addEventListener("click", () => { closeReveal(); setTimeout(pull, 50); });
 $("#tryOn").addEventListener("click", () => { closeReveal(); window.dukStudio.tryOn(lastPull); document.querySelector("#closet").scrollIntoView({ behavior: calm ? "auto" : "smooth" }); });
 $("#pullBtn").addEventListener("click", pull);
-$("#crank").addEventListener("click", pull);
 
 // ---------------------------------------------------------------- wallet, Gachis, closet
 async function connect() {
@@ -195,6 +353,7 @@ async function connect() {
     mine = own.assets || [];
     window.gachiInv.clear(); window.gachiCloset.clear();
     for (const [id, n] of Object.entries(cl.inv || {})) setCount(id, n);
+    lockN.clear(); for (const [id, n] of Object.entries(cl.lock || {})) lockN.set(id, n);
     drawPiece();
     $("#mine").innerHTML = mine.map((a, i) => `<button type="button" data-mine="${i}" aria-pressed="false">${esc(a.name)}</button>`).join("");
     status(mine.length ? "Pick which Gachi to dress." : "This wallet doesn't hold a Gachi yet. You can still pull packs.");
@@ -219,8 +378,8 @@ function refresh(ch, lk) {
     !chosen ? "Pick a Gachi above to dress it." : lk.length ? "Pull packs to unlock the locked pieces, or swap them out." : "Saving updates your Gachi's art, animation and traits.";
   $("#saveBtn").disabled = !(ready && !lk.length && ch.length);
   $("#dlBtn").disabled = !ready;
-  $("#dlHint").textContent = ready ? (ch.length ? "Downloads your Gachi as last saved. Save first to include these changes." : "A GLB with the full skeleton, your saved look, face and motion.")
-    : "Holders can download their Gachi as a rigged 3D model (GLB) in its saved look, face and motion included.";
+  $("#dlHint").textContent = ready ? (ch.length ? "Downloads your Gachi as last saved. Save first to include these changes." : "A GLB with the full skeleton and your saved look, face, pose and motion.")
+    : "Holders can download their Gachi as a rigged 3D model (GLB) in its saved look, with face, pose and motion included.";
 }
 async function download3d() {
   const b = $("#dlBtn"); b.disabled = true;
@@ -265,6 +424,7 @@ Promise.all([fetch("/api/config").then(r => r.json()).catch(() => null), fetch("
   cfg = c && c.packs && c.packs.length ? c : { enabled: false, packs: IT.packs };
   market = cfg.market || (IT.market ? { ...IT.market, buy: false, sell: false } : null);
   $("#nItems").textContent = `${IT.items.length} items to collect`;
-  drawDome(); drawTiers(); drawOdds(); refresh();
+  tier = "drop"; drawTiers(); drawOdds(); refresh();
+  jackpotTick().then(drawOdds); setInterval(jackpotTick, 30e3);
 });
 })();

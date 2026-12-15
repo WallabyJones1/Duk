@@ -6,14 +6,14 @@
 const fs = require("fs");
 const path = require("path");
 const sharp = require("sharp");
-const { NodeIO } = require("@gltf-transform/core");
+const { NodeIO, MathUtils } = require("@gltf-transform/core");
 const { ALL_EXTENSIONS } = require("@gltf-transform/extensions");
 const F = require("@gltf-transform/functions");
 const { MeshoptDecoder } = require("meshoptimizer");
 
 const MD = path.join(__dirname, "models");
 const FPS = 12;
-let io = null, IBM = null, EXPRS = null;
+let io = null, IBM = null, EXPRS = null, POSES = null;
 
 async function init() {
   if (io) return;
@@ -21,6 +21,37 @@ async function init() {
   io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ "meshopt.decoder": MeshoptDecoder });
   IBM = JSON.parse(fs.readFileSync(path.join(MD, "ibm.json")));
   EXPRS = JSON.parse(fs.readFileSync(path.join(MD, "exprs.json")));
+  const pp = path.join(MD, "poses.json"); POSES = fs.existsSync(pp) ? JSON.parse(fs.readFileSync(pp)) : null;
+}
+
+// rotation about a world axis through a point (column-major 4x4)
+function rotAbout(axis, deg, p) {
+  const [x, y, z] = axis, r = deg * Math.PI / 180, c = Math.cos(r), s = Math.sin(r), t = 1 - c;
+  const R = [t * x * x + c, t * x * y + s * z, t * x * z - s * y, 0, t * x * y - s * z, t * y * y + c, t * y * z + s * x, 0,
+             t * x * z + s * y, t * y * z - s * x, t * z * z + c, 0, 0, 0, 0, 1];
+  const T = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, p[0], p[1], p[2], 1], Ti = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -p[0], -p[1], -p[2], 1];
+  return mul(T, mul(R, Ti));
+}
+
+/** joint rotations for a pose at a wave angle: world deltas from poses.json applied to the rest skeleton, back to local */
+function poseRotations(joints, pose, angle) {
+  const D = (POSES && POSES.poses[pose]) || {}, W = new Map();
+  const isFore = j => { for (let n = j; n; n = n.getParentNode && n.getParentNode()) if (n.getName() === "RightForeArm") return true; return false; };
+  const wave = angle ? rotAbout(POSES.view_axis, -angle, POSES.elbow[pose]) : null;
+  const restW = new Map(joints.map(j => [j, j.getWorldMatrix()]));
+  const worldOf = j => {
+    if (W.has(j)) return W.get(j);
+    let d = D[j.getName()] || null;
+    if (wave && isFore(j)) d = mul(wave, d || [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+    const w = d ? mul(d, restW.get(j)) : restW.get(j); W.set(j, w); return w;
+  };
+  const out = new Map();
+  for (const j of joints) {
+    const par = j.getParentNode(), pw = par ? (restW.has(par) ? worldOf(par) : par.getWorldMatrix()) : null;
+    const local = pw ? mul(inv(pw), worldOf(j)) : worldOf(j);
+    const t = [0, 0, 0], r = [0, 0, 0, 1], s = [1, 1, 1]; MathUtils.decompose(local, t, r, s); out.set(j, r);
+  }
+  return out;
 }
 const available = () => fs.existsSync(path.join(MD, "ibm.json"));
 
@@ -147,6 +178,29 @@ async function buildModel(cfg, opts = {}) {
   for (const p of mesh.listPrimitives()) if (p.listTargets().length !== n) throw new Error("morph targets don't line up");
   const rest = weightsFor(cfg.expr, cfg.expr === "Neutral" ? 0 : 100, n);
   mesh.setWeights(rest);
+  // the pose: joint rotations, baked into the same clip as the face (the wave swings the forearm about the elbow)
+  const pose = opts.pose || "Idle", skinJ = node.getSkin().listJoints();
+  if (POSES && POSES.poses[pose]) {
+    const fr = opts.frames && opts.frames.length > 1 ? opts.frames : [{}];
+    const anim = fr.some(f => f.a);
+    const steps = anim ? fr.length + 1 : 1;
+    const rots = []; for (let i = 0; i < steps; i++) rots.push(poseRotations(skinJ, pose, anim ? fr[i % fr.length].a || 0 : 0));
+    const buf = root.listBuffers()[0];
+    const times = new Float32Array(steps); for (let i = 0; i < steps; i++) times[i] = i / FPS;
+    const input = out.createAccessor().setType("SCALAR").setArray(times).setBuffer(buf);
+    const clip = out.createAnimation(opts.motionName || "Motion");
+    const D = POSES.poses[pose];
+    for (const j of skinJ) {
+      if (!anim && !D[j.getName()]) continue;
+      const moved = Object.keys(D).includes(j.getName()) || anim;
+      if (!moved) continue;
+      const v = new Float32Array(steps * 4); rots.forEach((m, i) => v.set(m.get(j), i * 4));
+      const output = out.createAccessor().setType("VEC4").setArray(v).setBuffer(buf);
+      const sm = out.createAnimationSampler().setInput(input).setOutput(output).setInterpolation(steps > 1 ? "LINEAR" : "STEP");
+      clip.addSampler(sm).addChannel(out.createAnimationChannel().setTargetNode(j).setTargetPath("rotation").setSampler(sm));
+    }
+    opts._clip = clip;
+  }
   const frames = opts.frames && opts.frames.length > 1 ? opts.frames : null;
   if (frames) {
     const buf = root.listBuffers()[0];
@@ -157,7 +211,7 @@ async function buildModel(cfg, opts = {}) {
     const output = out.createAccessor().setType("SCALAR").setArray(vals).setBuffer(buf);
     const sampler = out.createAnimationSampler().setInput(input).setOutput(output).setInterpolation("LINEAR");
     const ch = out.createAnimationChannel().setTargetNode(node).setTargetPath("weights").setSampler(sampler);
-    out.createAnimation(opts.motionName || "Motion").addSampler(sampler).addChannel(ch);
+    (opts._clip || out.createAnimation(opts.motionName || "Motion")).addSampler(sampler).addChannel(ch);
   }
 
   // plain PNG textures and no compression extensions, so any viewer or DCC tool opens it
