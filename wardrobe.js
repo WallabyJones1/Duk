@@ -530,7 +530,8 @@ try { MINTS = JSON.parse(fs.readFileSync(mintFile)); } catch {}
 const saveMints = () => { fs.mkdirSync(DATA, { recursive: true }); fs.writeFileSync(mintFile + ".tmp", JSON.stringify(MINTS)); fs.renameSync(mintFile + ".tmp", mintFile); };
 const supplyLeft = () => { let n = 0; for (let i = RESERVED; i < SUPPLY; i++) if (!MINTS.minted[i]) n++; return n; };
 const mintReady = () => !!(ENV.UPDATE_SECRET && ENV.COLLECTION && ENV.META_BASE);
-const gachiCard = idx => ({ idx, name: `Gachi #${idx + 1}`, thumb: `t/${idx}.webp` });
+const gachiCard = idx => ({ idx, name: `Gachi #${idx + 1}`, thumb: `api/reveal/${idx}.webp` });
+const revealed = idx => ENV.REVEAL_ALL === "1" || (MINTS.minted[idx] && MINTS.minted[idx].status !== "retry-failed");
 
 async function sendMint(idx) {
   const m = MINTS.minted[idx], { umi, mpl } = await chain(), U = mpl.U;
@@ -600,6 +601,18 @@ module.exports = (app) => {
     packs: ITEMS ? ITEMS.packs : [],
     gachi: GACHI.packs.length ? { on: GACHI.on && mintReady(), packs: GACHI.packs, free: GACHI.free, supply: SUPPLY - RESERVED, left: supplyLeft() } : null,
     market: ITEMS && ITEMS.market ? { ...ITEMS.market, buy: !!ENV.TREASURY, sell: !!(payer && ENV.TREASURY) } : null }));
+
+  // the collection stays hidden: a Gachi's art is served only once it has been minted (or with REVEAL_ALL=1)
+  app.get("/api/minted", (_, res) => {
+    res.set("Cache-Control", "no-cache");
+    res.json({ supply: SUPPLY, minted: Object.entries(MINTS.minted).filter(([, m]) => m.status === "done" || m.status === "minting" || m.status === "retry").map(([i]) => +i),
+               all: ENV.REVEAL_ALL === "1" });
+  });
+  app.get("/api/reveal/:idx.webp", (req, res) => {
+    const idx = Number(req.params.idx);
+    if (!Number.isInteger(idx) || idx < 0 || idx >= SUPPLY || !revealed(idx)) return res.status(404).end();
+    res.set("Cache-Control", "public, max-age=86400"); res.sendFile(path.join(__dirname, "private", "t", `${idx}.webp`));
+  });
 
   app.get("/api/jackpot", async (_, res) => {
     try { res.json({ on: JACKPOT.on, lamports: await jackpotPot(), address: JACKPOT.address, pct: JP.pct, perSol: JP.perSol, share: JP.share,

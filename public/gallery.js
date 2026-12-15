@@ -1,40 +1,21 @@
-// Gallery + trait bars for the 500 minted Gachis (data.json + one lazy-loaded 384 px WebP each).
+// The collection, kept secret: every Gachi shows as a blacked-out silhouette until someone pulls it from a Gachi Drop.
 (() => {
 const $ = s => document.querySelector(s);
 const esc = v => String(v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const F = { fChar: "char", fHead: "head", fBg: "bg", fFx: "fx" };
-let data = [], n = 120;
+let data = [], minted = new Set(), all = false, n = 120, show = "all";
 
-const list = () => data.filter(t => Object.entries(F).every(([id, k]) => !$("#" + id).value || t[k] === $("#" + id).value));
 function draw() {
-  const L = list();
-  $("#count").textContent = L.length === data.length ? `Showing all ${data.length} Gachis.` : `${L.length} of ${data.length} Gachis match.`;
-  $("#grid").innerHTML = L.slice(0, n).map(t => `<button type="button" data-id="${t.id}" aria-label="Open ${esc(t.name)} in the Studio"><img class="pic" src="t/${t.id}.webp" width="384" height="384" loading="lazy" decoding="async" alt="">` +
-    `<span class="cap"><b>${esc(t.name)}</b>${esc(t.char)}, ${esc(t.bg)}</span></button>`).join("") +
-    (L.length > n ? `<button type="button" class="more" id="more">Show more Gachis</button>` : "");
+  const L = data.filter(t => show === "all" || (show === "minted") === (all || minted.has(t.id)));
+  const m = all ? data.length : minted.size;
+  $("#count").textContent = `${m} of ${data.length} Gachis revealed.` + (show !== "all" ? ` Showing ${L.length}.` : "");
+  $("#grid").innerHTML = L.slice(0, n).map(t => { const r = all || minted.has(t.id);
+    return `<figure class="gcard${r ? "" : " hidden"}"><img class="pic" src="${r ? `api/reveal/${t.id}.webp` : `s/${t.id}.webp`}" width="384" height="384" loading="lazy" decoding="async" alt="${r ? esc(t.name) : `${esc(t.name)}, not revealed yet`}">` +
+      `<figcaption><b>${esc(t.name)}</b>${r ? "Minted" : "Unrevealed"}</figcaption></figure>`; }).join("") +
+    (L.length > n ? `<button type="button" class="btn more" id="more">Show more</button>` : "");
 }
-function bars(el, counts) {
-  const max = Math.max(...Object.values(counts));
-  el.innerHTML = Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([k, v]) =>
-    `<div class="row"><span>${esc(k)}</span><div class="track"><div class="fill" style="width:${v / max * 100}%"></div></div><b>${v}</b></div>`).join("");
-}
-$("#grid").addEventListener("click", e => {
-  if (e.target.id === "more") { n += 120; draw(); return; }
-  const b = e.target.closest("button[data-id]"); if (!b) return;
-  const t = data[+b.dataset.id];
-  // open the Kid in the Studio
-  if (window.dukStudio && t.cfg) { window.dukStudio.load(t.cfg); document.querySelector("#studio").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); }
-});
-fetch("data.json").then(r => r.json()).then(d => {
-  data = d;
-  for (const [id, k] of Object.entries(F)) {
-    const vals = [...new Set(data.map(t => t[k]))].sort();
-    $("#" + id).innerHTML = '<option value="">All</option>' + vals.map(v => `<option>${esc(v)}</option>`).join("");
-    $("#" + id).addEventListener("change", () => { n = 120; draw(); });
-  }
-  $("#fReset").addEventListener("click", () => { for (const id in F) $("#" + id).value = ""; n = 120; draw(); });
-  const c = k => data.reduce((m, t) => (m[t[k]] = (m[t[k]] || 0) + 1, m), {});
-  bars($("#tBg"), c("bg")); bars($("#tHead"), c("head")); bars($("#tFx"), c("fx"));
-  draw();
+$("#grid").addEventListener("click", e => { if (e.target.id === "more") { n += 120; draw(); } });
+$("#gShow").addEventListener("change", e => { show = e.target.value; n = 120; draw(); });
+Promise.all([fetch("data.json").then(r => r.json()), fetch("/api/minted").then(r => r.json()).catch(() => ({ minted: [] }))]).then(([d, m]) => {
+  data = d; minted = new Set(m.minted || []); all = !!m.all; draw();
 }).catch(() => { $("#count").textContent = "The collection couldn't load. Refresh to try again."; });
 })();
