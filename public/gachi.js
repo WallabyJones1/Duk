@@ -46,20 +46,35 @@ const liveFor = p => cfg.enabled && wallet && (!isDrop(p) || (cfg.gachi && cfg.g
 const KIND = { outfit: "Outfit", eyes: "Eyes", hair: "Hair", mask: "Mask", headgear: "Headgear", tint: "Dye", expr: "Face", motion: "Motion", pose: "Pose", bg: "Background", fx: "Effect" };
 let JPOT = { on: false, lamports: 0, perSol: 0.01 };
 
+function packCard(p, feat) {
+  const live = liveFor(p), drop = isDrop(p);
+  const facts = drop ? `<li><b>${p.nft}%</b> Gachi NFT</li><li><b>${p.refund}%</b> SOL back</li><li>${p.cards} cards</li>`
+                     : `<li>${p.cards} cards</li><li>Last card <b>${p.floor}+</b></li>`;
+  return `<article class="pkc${feat ? " feat" : ""}" style="--c:${drop ? "#ffc400" : p.color}">` +
+    `<button type="button" class="pkimg" data-open="${p.key}" aria-label="Open a ${esc(p.name)}${/pack|drop/i.test(p.name) ? "" : " pack"}">` +
+    `<img src="img/pack_${p.key}.webp" alt="" width="600" height="920" loading="lazy" decoding="async"><i class="shine" aria-hidden="true"></i></button>` +
+    `<h4>${esc(p.name)}${/pack|drop/i.test(p.name) ? "" : " pack"}</h4><p class="price">${p.sol} SOL</p><ul>${facts}</ul>` +
+    `<button type="button" class="btn${drop ? " hot" : ""}" data-open="${p.key}">${live ? "Open" : "Open a demo"}</button></article>`;
+}
 function drawTiers() {
-  $("#tiers").innerHTML = GROUPS().map(([label, list]) => `<div class="pgroup"><span>${esc(label)}</span><div class="prow">` + list.map(p =>
-    `<button type="button" class="pkb${isDrop(p) ? " drop" : ""}" role="radio" aria-checked="${p.key === tier}" data-tier="${p.key}">` +
-    `<img src="img/pack_${p.key}.webp" alt="" loading="lazy" decoding="async">${esc(p.name.replace(" Drop", ""))}<small>${p.sol} SOL</small></button>`).join("") + `</div></div>`).join("");
-  const p = packOf(tier);
-  $("#bigPackImg").src = `img/pack_${p.key}.webp`;
-  $("#bigPack").setAttribute("aria-label", `Open a ${p.name}${/pack|drop/i.test(p.name) ? "" : " pack"}`);
-  $("#tierMore").textContent = isDrop(p)
-    ? `${p.cards} cards. The last one is a Gachi NFT (${p.nft}%), your SOL back (${p.refund}%) or a ${p.floor.toLowerCase()}-or-better piece.` + (cfg.gachi && cfg.gachi.left != null ? ` ${cfg.gachi.left} Gachis left.` : "")
-    : `${p.cards} cards. The last one is ${p.floor.toLowerCase()} or better.`;
+  const gp = gachiPacks();
+  $("#drops").innerHTML = gp.map(p => packCard(p, p.key === "drop")).join("");
+  $("#itemPacks").innerHTML = cfg.packs.map(p => packCard(p)).join("");
   const free = cfg.gachi && cfg.gachi.free;
-  $("#codeRow").hidden = !(free && p.key === free.pack);
-  const code = $("#code").value.trim();
-  $("#pullBtn").textContent = liveFor(p) ? (code && !$("#codeRow").hidden ? `Open free for ${free.fee} SOL fee` : `Open for ${p.sol} SOL`) : "Open a demo pack";
+  $("#codeRow").hidden = !(free && cfg.gachi.on);
+  if (free) $("#codeBtn").textContent = `Open a free Spark Drop (${free.fee} SOL fee)`;
+  drawJackpot();
+}
+function drawJackpot() {
+  const all = [...gachiPacks(), ...cfg.packs].sort((a, b) => b.sol - a.sol), per = JPOT.perSol || .01;
+  const pick = ["mega", "grail", "drop", "bubble"].map(k => all.find(p => p.key === k)).filter(Boolean);
+  $("#jpOdds").innerHTML = pick.map(p => `<li>${esc(p.name.replace(" Drop", ""))} <b>1 in ${Math.round(1 / (p.sol * per)).toLocaleString()}</b></li>`).join("");
+  const lam = JPOT.on ? JPOT.lamports : 5e8;
+  $("#jpAmt").textContent = (lam / 1e9).toFixed(lam >= 1e10 ? 1 : 2);
+  $("#jpSub").textContent = JPOT.on ? (JPOT.last ? `Last hit: ${sol(JPOT.last.lamports)} SOL. Can hit on any pack; the winner takes 90%.` : "Can hit on any pack you open. The winner takes 90%.")
+                                     : "Starting pot at launch. It can hit on any pack you open, and the winner takes 90%.";
+  const g = cfg.gachi, sup = g && g.supply ? g.supply : 500, left = g && g.left != null ? g.left : sup;
+  $("#gLeft").textContent = `${left} of ${sup}`; $("#gBar").style.width = `${Math.round(left / sup * 100)}%`;
 }
 function drawOdds() {
   const row = (o, i) => `<li><span><i style="--g:${RV[i]}"></i>${IT.rarities[i]}</span><span>${o}%</span></li>`;
@@ -76,27 +91,19 @@ function drawOdds() {
   if (market) $("#market").innerHTML = IT.rarities.map((r, i) => { const v = market.value[r], f = market.fee;
     return `<div style="--g:${RV[i]}"><b>${r}</b><span><i>Sell back</i>${sol(Math.round(v * sellRate() * 1e9))} SOL</span><span><i>Buy</i>${sol(Math.round(v * (1 + f) * 1e9))} SOL</span></div>`; }).join("");
 }
-$("#tiers").addEventListener("click", e => { const b = e.target.closest("[data-tier]"); if (!b) return; tier = b.dataset.tier; drawTiers(); });
-$("#tiers").addEventListener("keydown", e => {
-  if (!["ArrowLeft", "ArrowRight"].includes(e.key)) return;
-  const all = [...gachiPacks(), ...cfg.packs], i = all.findIndex(p => p.key === tier), n = all.length;
-  tier = all[(i + (e.key === "ArrowRight" ? 1 : n - 1)) % n].key; drawTiers(); $(`[data-tier="${tier}"]`).focus();
+document.addEventListener("click", e => { const b = e.target.closest("[data-open]"); if (b) pull(b.dataset.open); });
+$("#codeRow").addEventListener("submit", e => { e.preventDefault(); const f = cfg.gachi && cfg.gachi.free; if (f) pull(f.pack, $("#code").value.trim()); });
+// packs tilt toward the pointer, with a foil glint
+document.addEventListener("pointermove", e => {
+  const el = e.target.closest(".pkc .pkimg"); if (!el) return;
+  const r = el.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height, c = el.closest(".pkc");
+  c.style.setProperty("--ry", `${(x - .5) * 20}deg`); c.style.setProperty("--rx", `${(.5 - y) * 14}deg`); c.style.setProperty("--sx", `${x * 100}%`);
 });
-$("#code").addEventListener("input", drawTiers);
-// the showcase pack tilts toward the pointer, with a foil glint
-$("#bigPack").addEventListener("pointermove", e => {
-  const r = e.currentTarget.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
-  e.currentTarget.style.setProperty("--ry", `${(x - .5) * 18}deg`); e.currentTarget.style.setProperty("--rx", `${(.5 - y) * 14}deg`);
-  e.currentTarget.querySelector(".shine").style.setProperty("--sx", `${x * 100}%`);
-});
-$("#bigPack").addEventListener("pointerleave", e => { e.currentTarget.style.setProperty("--ry", "0deg"); e.currentTarget.style.setProperty("--rx", "0deg"); });
-$("#bigPack").addEventListener("click", () => pull());
+document.addEventListener("pointerout", e => { const el = e.target.closest && e.target.closest(".pkc .pkimg"); if (el && !el.contains(e.relatedTarget)) { const c = el.closest(".pkc"); c.style.setProperty("--ry", "0deg"); c.style.setProperty("--rx", "0deg"); } });
 
 async function jackpotTick() {
   try { const j = await fetch("/api/jackpot").then(r => r.json()); JPOT = { ...JPOT, ...j }; } catch {}
-  $("#jackpot").hidden = !JPOT.on;
-  if (JPOT.on) { $("#jpAmt").textContent = `${sol(JPOT.lamports)} SOL`;
-    $("#jpOdds").textContent = JPOT.last ? `Last hit: ${sol(JPOT.last.lamports)} SOL` : "Every pull has a shot"; }
+  drawJackpot();
 }
 
 // ---------------------------------------------------------------- pulling
@@ -116,9 +123,10 @@ function demoRoll(p) {     // same rules as the server, for the pre-launch demo
   return out;
 }
 
-async function pull() {
-  const p = packOf(tier), code = !$("#codeRow").hidden ? $("#code").value.trim() : "";
-  $("#pullBtn").disabled = true; $("#pullNote").textContent = "";
+let busyPull = false;
+async function pull(key, code = "") {
+  if (busyPull) return; busyPull = true; tier = key || tier;
+  const p = packOf(tier); $("#pullNote").textContent = "";
   try {
     let r, demo = !liveFor(p);
     if (demo) r = demoRoll(p);
@@ -138,8 +146,8 @@ async function pull() {
     await openStage(p, r, demo);
     window.dukStudio && window.dukStudio.refresh();
     jackpotTick();
-  } catch (e) { $("#pullNote").textContent = "That pack didn't open: " + (e.message || e); }
-  $("#pullBtn").disabled = false;
+  } catch (e) { $("#pullNote").textContent = "That pack didn't open: " + (e.message || e); document.querySelector("#pullNote").scrollIntoView({ block: "nearest" }); }
+  busyPull = false;
 }
 
 // ---------------------------------------------------------------- the opening: tear, then flip the cards one by one
@@ -338,9 +346,8 @@ const closeReveal = () => { try { $("#reveal").close(); } catch { $("#reveal").r
 $("#closeReveal").addEventListener("click", closeReveal);
 $("#opClose").addEventListener("click", closeReveal);
 $("#reveal").addEventListener("cancel", e => { e.preventDefault(); closeReveal(); });
-$("#again").addEventListener("click", () => { closeReveal(); setTimeout(pull, 50); });
+$("#again").addEventListener("click", () => { closeReveal(); setTimeout(() => pull(tier), 50); });
 $("#tryOn").addEventListener("click", () => { closeReveal(); window.dukStudio.tryOn(lastPull); document.querySelector("#closet").scrollIntoView({ behavior: calm ? "auto" : "smooth" }); });
-$("#pullBtn").addEventListener("click", pull);
 
 // ---------------------------------------------------------------- wallet, Gachis, closet
 async function connect() {
