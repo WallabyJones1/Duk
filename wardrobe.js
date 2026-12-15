@@ -29,7 +29,7 @@ const S = 1024;
 
 let M = null, SC = null;
 const load = () => { M = JSON.parse(fs.readFileSync(path.join(WDIR, "manifest.json"))); SC = JSON.parse(fs.readFileSync(path.join(WDIR, "scene.json"))); };
-const charName = c => `${M.chars[c].name} #${M.chars[c].num}`;
+const charName = c => M.chars[c].label || `${M.chars[c].name} #${M.chars[c].num}`;
 
 // ---------------------------------------------------------------- items + closets
 let ITEMS = null;
@@ -94,6 +94,7 @@ function validate(cf) {
   const C = M.chars, has = (c, n) => c && C[c] && C[c].full[n];
   const out = {};
   for (const k of ["base", "eyes", "outfit"]) { if (!C[cf[k]]) throw new Error(`bad ${k}`); out[k] = cf[k]; }
+  if (C[out.base].cls === "outfit" || C[out.eyes].cls === "outfit") throw new Error("bad base");   // wearable-only entries (the Puffer)
   if (C[out.eyes].cls === "helmet" && out.eyes !== out.base) throw new Error("bad eyes");
   for (const k of ["hair", "mask", "headgear"]) { if (cf[k] && !has(cf[k], k)) throw new Error(`bad ${k}`); out[k] = cf[k] || null; }
   out.tint = out.headgear && C[out.headgear].cls === "bala" && cf.tint in TINTS ? cf.tint : "Original";

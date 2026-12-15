@@ -221,13 +221,13 @@ function chip(key, val, label, thumb, on, extra = "") {
 }
 
 function options() {
-  const C = Object.values(M.chars);
-  const nm = c => `${c.name} #${c.num}`;
+  const C = Object.values(M.chars), people = C.filter(c => c.cls !== "outfit");   // "outfit" entries are wearables only (the GACHI Puffer)
+  const nm = c => c.label || `${c.name} #${c.num}`;
   const none = (k) => chip(k, "", "None", "", !S[k]);
   switch (tab) {
-    case "base": return C.map(c => chip("base", c.id, nm(c), Lp(c.id, "thumb"), S.base === c.id)).join("");
+    case "base": return people.map(c => chip("base", c.id, nm(c), Lp(c.id, "thumb"), S.base === c.id)).join("");
     case "outfit": return C.map(c => chip("outfit", c.id, nm(c), Lp(c.id, "outfit"), S.outfit === c.id)).join("");
-    case "eyes": return C.filter(c => c.cls !== "helmet").map(c => chip("eyes", c.id, nm(c), Lp(c.id, "eyes_Neutral"), S.eyes === c.id, ";background-size:250%")).join("");
+    case "eyes": return people.filter(c => c.cls !== "helmet").map(c => chip("eyes", c.id, nm(c), Lp(c.id, "eyes_Neutral"), S.eyes === c.id, ";background-size:250%")).join("");
     case "hair": return none("hair") + C.filter(c => c.layers.hair).map(c => chip("hair", c.id, nm(c), Lp(c.id, "hair"), S.hair === c.id)).join("");
     case "mask": return none("mask") + C.filter(c => c.layers.mask).map(c => chip("mask", c.id, nm(c), Lp(c.id, "mask"), S.mask === c.id)).join("");
     case "headgear": return none("headgear") + C.filter(c => c.layers.headgear).map(c => chip("headgear", c.id, nm(c), Lp(c.id, "headgear"), S.headgear === c.id)).join("");
@@ -239,7 +239,7 @@ function options() {
 }
 
 function credit(k) {
-  const nm = c => c ? `${M.chars[c].name} #${M.chars[c].num}` : "None";
+  const nm = c => c ? (M.chars[c].label || `${M.chars[c].name} #${M.chars[c].num}`) : "None";
   switch (k) {
     case "base": return nm(S.base);
     case "outfit": return nm(S.outfit);
@@ -295,10 +295,10 @@ document.addEventListener("click", e => {
 });
 
 function randomise() {
-  const C = Object.keys(M.chars), pick = a => a[Math.floor(Math.random() * a.length)];
+  const all = Object.keys(M.chars), C = all.filter(c => M.chars[c].cls !== "outfit"), pick = a => a[Math.floor(Math.random() * a.length)];
   const withL = n => C.filter(c => M.chars[c].layers[n]);
   const base = pick(C);
-  Object.assign(S, { base, eyes: pick(C.filter(c => M.chars[c].cls !== "helmet")), outfit: pick(C),
+  Object.assign(S, { base, eyes: pick(C.filter(c => M.chars[c].cls !== "helmet")), outfit: pick(all),
     hair: Math.random() < .8 ? pick(withL("hair")) : null, mask: Math.random() < .2 ? pick(withL("mask")) : null,
     headgear: Math.random() < .25 ? pick(withL("headgear")) : null, tint: "Original",
     expr: pick(M.exprs), motion: pick(MOTIONS).key, bg: pick(SC.backgrounds).key, fx: Math.random() < .5 ? "None" : pick(SC.fx).name });

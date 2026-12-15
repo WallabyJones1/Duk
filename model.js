@@ -112,7 +112,9 @@ async function buildModel(cfg, opts = {}) {
   await init();
   const need = new Map();
   const want = (c, part) => { if (!c) return; if (!need.has(c)) need.set(c, new Set()); need.get(c).add(part); };
-  want(cfg.base, "skin"); want(cfg.eyes, "eyes"); want(cfg.outfit, "outfit");
+  // wearable-only styles (the GACHI Puffer) ship their own GLB once exported; until then the Kid keeps its own outfit in 3D
+  const outfitSrc = fs.existsSync(path.join(MD, cfg.outfit + ".glb")) ? cfg.outfit : cfg.base;
+  want(cfg.base, "skin"); want(cfg.eyes, "eyes"); want(outfitSrc, "outfit");
   if (cfg.hair && !cfg.headgear) want(cfg.hair, "hair");
   if (cfg.mask) want(cfg.mask, "mask");
   if (cfg.headgear) want(cfg.headgear, "headgear");
